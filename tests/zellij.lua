@@ -326,4 +326,48 @@ flush()
 equal(2, #messages)
 vim.defer_fn = defer_fn
 
+-- Home tab hidden: alerts go to a macOS banner instead of an unseen nvim toast.
+do
+    vim.env.ZELLIJ_PANE_ID = "0"
+    local toasts, commands = {}, {}
+    vim.notify = function(message) toasts[#toasts + 1] = message end
+    vim.system = function(command) commands[#commands + 1] = command end
+    local status = "Working"
+    local viewers = { 9 }
+    zellij.panes = function(callback)
+        callback({ { pane_id = 5, directory = "repo", command = "claude",
+            attention = { status = status, seen = false, changed_ms = status == "Working" and 1 or 2 } } })
+    end
+    zellij.clients = function(callback) callback(viewers) end
+    local banner_tick
+    vim.uv.new_timer = function()
+        return { start = function(_, _, _, cb) banner_tick = cb end, stop = function() end, close = function() end }
+    end
+    local polled = 0
+    local unsub = notify.subscribe(function() polled = polled + 1 end)
+    notify.start(zellij, { sound = false })
+    vim.uv.new_timer = new_timer
+    local function step()
+        local before = polled
+        banner_tick()
+        assert(vim.wait(1000, function() return polled > before end))
+    end
+    vim.defer_fn = function(cb) cb() end
+    step()
+    status = "Done"
+    step()
+    equal({}, toasts)
+    equal("osascript", commands[1] and commands[1][1])
+    equal("repo · claude finished", commands[1][#commands[1]])
+    -- Viewing home again: back to nvim toasts.
+    viewers = { 0 }
+    status = "NeedsYou"
+    step()
+    equal({ "repo · claude needs input" }, toasts)
+    notify.stop()
+    unsub()
+    vim.defer_fn = defer_fn
+    vim.env.ZELLIJ_PANE_ID = nil
+end
+
 print("Zellij pane query and attention tests passed")

@@ -9,13 +9,16 @@ local shells = { shell = true, sh = true, bash = true, zsh = true, fish = true, 
 local agents = { claude = true, codex = true, gemini = true, opencode = true, aider = true }
 
 local groups = {}
-local pulse = { frame = 0, purple = 0, bg = 0 }
+-- Pulse group -> base colour: working orange, needs input hot pink. Done is solid purple.
+local pulse = { frame = 0, bg = 0, colors = {} }
 local timer
 
--- One shared group is recoloured per frame, so views never rewrite text to animate.
+-- Shared groups are recoloured per frame, so views never rewrite text to animate.
 local function set_pulse()
     local breath = (math.sin(pulse.frame * math.pi / 20) + 1) / 2 -- two-second cycle at 50 ms
-    api.nvim_set_hl(0, "PlexPulse", { fg = blend(pulse.purple, pulse.bg, 0.25 + 0.75 * breath) })
+    for group, color in pairs(pulse.colors) do
+        api.nvim_set_hl(0, group, { fg = blend(color, pulse.bg, 0.25 + 0.75 * breath) })
+    end
 end
 
 function M.highlights()
@@ -23,28 +26,32 @@ function M.highlights()
         return api.nvim_get_hl(0, { name = name, link = false })
     end
     pulse.bg = hl("Normal").bg or 0x000000
-    pulse.purple = hl("MiniIconsPurple").fg or 0xB875FF
-    api.nvim_set_hl(0, "PlexAttention", { fg = hl("MiniIconsOrange").fg or 0xFFAF00 })
-    api.nvim_set_hl(0, "PlexDone", { fg = hl("MiniIconsBlue").fg or 0x5FAFFF })
+    pulse.colors = {
+        PlexWorking = hl("MiniIconsOrange").fg or 0xFFAF00,
+        PlexNeedsInput = 0xFF4FA3, -- hot pink
+    }
+    api.nvim_set_hl(0, "PlexDone", { fg = hl("MiniIconsPurple").fg or 0xB875FF })
     set_pulse()
 end
 
---- @return string icon, string hl_group, boolean active
+--- @return string icon, string hl_group, boolean pulsing
 local function process(pane)
     local command = pane.command or "shell"
     local agent = agents[command]
     local state = attention.from_pane(pane).status
-    local active = state == "working" or (state == "idle" and not agent and not shells[command])
+    -- Non-agent foreground commands (npm run test, …) count as working; lazygit just sits open.
+    local working = state == "working"
+        or (state == "idle" and not agent and not shells[command] and command ~= "lazygit")
     local icon = agent and "󰛄" or command == "lazygit" and "" or ""
     local group = "Comment"
     if state == "needs_input" or state == "failed" then
-        group = "PlexAttention"
+        group = "PlexNeedsInput"
     elseif state == "done" then
         group = "PlexDone"
-    elseif active and command ~= "lazygit" then
-        group = "PlexPulse"
+    elseif working then
+        group = "PlexWorking"
     end
-    return icon, group, active and command ~= "lazygit"
+    return icon, group, pulse.colors[group] ~= nil
 end
 
 local function label(pane)

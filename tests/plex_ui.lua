@@ -59,13 +59,35 @@ local rows, panes = ui.rows(32)
 equal({ " \u{f07b}  nvim", "    󰛄  claude", "    \u{f489}  npm run test", " \u{f07b}  other", "    \u{f489}  zsh #logs" },
     vim.tbl_map(text, rows))
 equal({ [2] = 1, [3] = 2, [5] = 3 }, vim.tbl_map(function(pane) return pane.pane_id end, panes))
-equal("PlexPulse", rows[2][1][2])
+equal("PlexWorking", rows[2][1][2])
+equal("PlexWorking", rows[3][1][2]) -- non-agent foreground command
 equal("Comment", rows[5][1][2])
 local long = ui.rows(10)
 assert(vim.fn.strdisplaywidth(text(long[3])) <= 10, text(long[3]))
 
--- Working panes animate by recolouring PlexPulse; idle-only tabs stop the timer.
-local function pulse_fg() return api.nvim_get_hl(0, { name = "PlexPulse" }).fg end
+-- Needs input pulses hot pink, done is solid purple; idle agents and shells stay Comment.
+publish({
+    tab(5, "/work/a", "claude", { attention = { status = "NeedsYou" } }),
+    tab(6, "/work/a", "codex", { attention = { status = "Done" } }),
+    tab(7, "/work/a", "claude"),
+})
+equal({ "PlexNeedsInput", "PlexDone", "Comment" }, vim.tbl_map(function(row) return row[1][2] end,
+    vim.list_slice((ui.rows(32)), 2, 4)))
+-- Done alone does not animate.
+publish({ tab(6, "/work/a", "codex", { attention = { status = "Done" } }) })
+local done_fg = api.nvim_get_hl(0, { name = "PlexDone" }).fg
+local working_before = api.nvim_get_hl(0, { name = "PlexWorking" }).fg
+vim.wait(200)
+equal(done_fg, api.nvim_get_hl(0, { name = "PlexDone" }).fg)
+equal(working_before, api.nvim_get_hl(0, { name = "PlexWorking" }).fg)
+publish({
+    tab(1, "/work/nvim", "claude", { raw_command = "/usr/bin/claude --resume", attention = { status = "Working" } }),
+    tab(2, "/work/nvim", "npm", { raw_command = "/usr/bin/npm run test" }),
+    tab(3, "/work/other", "zsh", { tab_tag = "logs" }),
+})
+
+-- Pulsing panes animate by recolouring their group; idle-only tabs stop the timer.
+local function pulse_fg() return api.nvim_get_hl(0, { name = "PlexWorking" }).fg end
 local first = pulse_fg()
 assert(vim.wait(500, function() return pulse_fg() ~= first end), "pulse did not animate")
 publish({ tab(3, "/work/other", "zsh") })
@@ -105,28 +127,39 @@ joined = buffer_text()
 assert(not joined:find("npm run test", 1, true), joined)
 status.toggle_split()
 
--- Picker: centered, skips directory rows, picks the selected process.
-publish({ tab(1, "/work/nvim", "claude"), tab(2, "/work/nvim", "npm"), tab(3, "/work/other", "zsh") })
-require("plex.picker").open()
-local win = api.nvim_get_current_win()
-local config = api.nvim_win_get_config(win)
-equal("editor", config.relative)
-equal(math.floor((vim.o.columns - config.width) / 2), config.col)
-equal(2, api.nvim_win_get_cursor(win)[1])
-local function press(keys)
-    api.nvim_feedkeys(api.nvim_replace_termcodes(keys, true, false, true), "x", false)
+-- Picker: namu selecta list, rg fuzzy filter; directory rows open their first shown process.
+vim.opt.runtimepath:append(vim.fn.stdpath("data") .. "/site/pack/core/opt/namu.nvim")
+require("namu").setup({ colorscheme = { enable = false }, ui_select = { enable = false } })
+publish({ tab(1, "/work/nvim", "claude"), tab(2, "/work/nvim", "npm", { raw_command = "npm run test" }), tab(3, "/work/other", "zsh") })
+local function list()
+    for _, w in ipairs(api.nvim_list_wins()) do
+        local buf = api.nvim_win_get_buf(w)
+        if api.nvim_win_get_config(w).relative ~= "" and api.nvim_buf_line_count(buf) > 1 or
+            (api.nvim_win_get_config(w).relative ~= "" and vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1]:find("\u{f07b}", 1, true)) then
+            return vim.tbl_map(vim.trim, api.nvim_buf_get_lines(buf, 0, -1, false))
+        end
+    end
 end
-press("j")
-equal(3, api.nvim_win_get_cursor(win)[1])
-press("j")
-equal(5, api.nvim_win_get_cursor(win)[1])
--- Redraws keep the cursor on the same pane.
-publish({ tab(4, "/work/new", "zsh"), tab(1, "/work/nvim", "claude"), tab(2, "/work/nvim", "npm"), tab(3, "/work/other", "zsh") })
-equal(7, api.nvim_win_get_cursor(win)[1])
-press("j")
-equal(2, api.nvim_win_get_cursor(win)[1])
-press("<CR>")
-equal(4, opened.pane_id)
-assert(not api.nvim_win_is_valid(win))
+-- Selecta watches prompt lines; set them directly rather than simulating typing.
+local prompt
+local function query(text)
+    api.nvim_buf_set_lines(prompt, 0, -1, false, { text })
+    vim.wait(100)
+end
+require("plex.picker").open()
+prompt = api.nvim_get_current_buf()
+vim.wait(100)
+equal({ "\u{f07b}  nvim", "󰛄  claude", "\u{f489}  npm run test", "\u{f07b}  other", "\u{f489}  zsh" }, list())
+query("oth")
+equal({ "\u{f07b}  other", "\u{f489}  zsh" }, list())
+query("npmt")
+equal({ "\u{f07b}  nvim", "\u{f489}  npm run test" }, list())
+query("NPM") -- smart case: uppercase query is case-sensitive
+equal(nil, list())
+query("npmt")
+-- Cursor sits on the directory row; selecting it opens the first process shown beneath.
+vim.fn.maparg("<CR>", "i", false, true).callback()
+vim.wait(100)
+equal(2, opened.pane_id)
 
 print("Plex UI, status section and picker tests passed")

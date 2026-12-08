@@ -1,137 +1,135 @@
--- Centered float listing Plex directories and processes; picking one focuses its Zellij tab.
+-- Namu-style Plex picker: same rows as the status split, filtered with rg.
 local M = {}
 local api = vim.api
 local plex = require("plex")
 local ui = require("plex.ui")
 
-local keys = "neiotsra"
-local WIDTH = 48
+local WIDTH = 46
+local CURRENT_ICON = " " -- namu's current-item marker
+local PADDING = string.rep(" ", api.nvim_strwidth(CURRENT_ICON))
 local namespace = api.nvim_create_namespace("user.plex.picker")
--- panes: buffer row -> pane; rows: process rows in order (directory headers excluded).
-local state = { bufnr = -1, winr = -1, panes = {}, rows = {} }
 
-local function active()
-    return api.nvim_win_is_valid(state.winr) and api.nvim_buf_is_valid(state.bufnr)
+local function text(row)
+    return table.concat(vim.tbl_map(function(chunk) return chunk[1] end, row))
 end
 
-local function close()
-    if api.nvim_win_is_valid(state.winr) then
-        api.nvim_win_close(state.winr, true)
-    end
-end
-
-local function draw()
-    if not active() then
-        return
-    end
-    local current = state.panes[api.nvim_win_get_cursor(state.winr)[1]]
-    current = current and current.pane_id
-    local rows, panes = ui.rows(WIDTH - 6)
-    if #rows == 0 then
-        rows = { { { " No Plex tabs", "Comment" } } }
-    end
-    state.panes, state.rows = panes, vim.tbl_keys(panes)
-    table.sort(state.rows)
-    vim.bo[state.bufnr].modifiable = true
-    api.nvim_buf_clear_namespace(state.bufnr, namespace, 0, -1)
-    require("ui.extmarks").write_vlines_as_content(state.bufnr, namespace, rows)
-    vim.bo[state.bufnr].modifiable = false
-    local cursor
-    for i, row in ipairs(state.rows) do
-        if i <= #keys then
-            api.nvim_buf_set_extmark(state.bufnr, namespace, row - 1, 0, {
-                virt_text = { { "󱁐 " .. keys:sub(i, i), "Comment" } },
-                virt_text_pos = "right_align",
-            })
-        end
-        if panes[row].pane_id == current then
-            cursor = row
-        end
-    end
-    api.nvim_win_set_config(state.winr, {
-        relative = "editor",
-        width = WIDTH,
-        height = math.min(#rows, math.max(1, vim.o.lines - 4)),
-        row = math.floor((vim.o.lines - #rows) / 2),
-        col = math.floor((vim.o.columns - WIDTH) / 2),
-    })
-    api.nvim_win_set_cursor(state.winr, { cursor or state.rows[1] or 1, 0 })
-end
-
--- Keep the cursor on process rows, skipping directory headers.
-local function move(delta)
-    local rows = state.rows
-    if #rows == 0 then
-        return
-    end
-    local line = api.nvim_win_get_cursor(state.winr)[1]
-    local index = 1
+--- Selecta items: one per row; process rows carry their pane and directory header.
+local function items()
+    local rows, panes = ui.rows(WIDTH)
+    local result, header = {}, nil
     for i, row in ipairs(rows) do
-        if row == line then
-            index = i
+        local pane = panes[i]
+        local item = { row = row, text = vim.trim(text(row)), value = pane }
+        if pane then
+            item.header = header
+            -- Search directory and process names (not icons), so "nvimcl" finds claude in nvim.
+            item.search = header.row[2][1] .. " " .. row[2][1] .. row[3][1]
+        else
+            header = item
+        end
+        result[#result + 1] = item
+    end
+    return result
+end
+
+-- rg as the fuzzy matcher: query characters in order, anything between them.
+local function pattern(query)
+    local chars = {}
+    for char in query:gsub("%s", ""):gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        chars[#chars + 1] = char:gsub("[%^%$%(%)%.%[%]%*%+%-%?%{%}|\\]", "\\%0")
+    end
+    return table.concat(chars, ".*?")
+end
+
+-- Items currently shown, so a directory row can resolve to the first process under it.
+local visible = {}
+
+local function filter(all, query)
+    local regex = pattern(query)
+    if regex == "" then
+        visible = all
+        return all, ""
+    end
+    local processes = vim.tbl_filter(function(item) return item.header ~= nil end, all)
+    local input = table.concat(vim.tbl_map(function(item) return item.search end, processes), "\n")
+    local result = vim.system({ "rg", "--no-config", "--smart-case", "--line-number", "--color=never", "-e", regex },
+        { stdin = input, text = true }):wait()
+    local matched = {}
+    for line in (result.stdout or ""):gmatch("[^\n]+") do
+        local item = processes[tonumber(line:match("^(%d+):"))]
+        if item then
+            matched[item] = true
+            matched[item.header] = true
         end
     end
-    api.nvim_win_set_cursor(state.winr, { rows[(index - 1 + delta) % #rows + 1], 0 })
+    visible = vim.tbl_filter(function(item) return matched[item] end, all)
+    -- Empty query string stops selecta from re-filtering with its own matcher.
+    return visible, ""
 end
 
-local function choose(pane)
-    if pane then
-        close()
-        plex.open_tab(pane)
+-- Re-apply plex row highlights (icon state, Comment directories) after selecta renders.
+local function highlight(buf, filtered)
+    api.nvim_buf_clear_namespace(buf, namespace, 0, -1)
+    for line, item in ipairs(filtered) do
+        local col = #PADDING
+        for _, chunk in ipairs(item.row or {}) do
+            if chunk[2] and #chunk[1] > 0 then
+                api.nvim_buf_set_extmark(buf, namespace, line - 1, col, {
+                    end_col = col + #chunk[1], hl_group = chunk[2], priority = 150,
+                })
+            end
+            col = col + #chunk[1]
+        end
     end
-end
-
-local function selected()
-    return state.panes[api.nvim_win_get_cursor(state.winr)[1]]
 end
 
 function M.open()
-    if active() then
-        api.nvim_set_current_win(state.winr)
+    local all = items()
+    if #all == 0 then
+        vim.notify("No Plex tabs", vim.log.levels.WARN, { title = "Plex" })
         return
     end
-    local floats = require("ui.floats")
-    state.bufnr, state.winr = floats.open({
-        title = " plex ",
-        width = WIDTH,
-        height = 1,
-        close_on_q = false,
-        bo = { buflisted = false, bufhidden = "wipe" },
-        wo = { wrap = false },
+    require("namu.selecta.selecta").pick(all, {
+        title = " Plex ",
+        display = { mode = "raw" },
+        preserve_order = true,
+        row_position = "top10",
+        current_highlight = { enabled = true, hl_group = "NamuCurrentItem", prefix_icon = CURRENT_ICON },
+        window = {
+            border = "rounded",
+            title_pos = "center",
+            title_prefix = "󱙝 ",
+            min_width = WIDTH + 4,
+            max_width = WIDTH + 4,
+            show_footer = true,
+            footer_pos = "right",
+        },
+        formatter = function(item) return PADDING .. text(item.row) end,
+        pre_filter = filter,
+        hooks = { on_render = highlight },
+        custom_keymaps = {
+            tag = {
+                keys = { "<C-e>" },
+                desc = "Tag Plex tab",
+                handler = function(item)
+                    if item and item.value then
+                        vim.schedule(function() plex.tag_tab(item.value) end)
+                    end
+                    return true
+                end,
+            },
+        },
+        on_select = function(item)
+            -- Directory rows open the first process shown beneath them.
+            for i, shown in ipairs(visible) do
+                if shown == item and not item.value then
+                    item = visible[i + 1]
+                    break
+                end
+            end
+            plex.open_tab(item and item.value)
+        end,
     })
-    floats.highlight_selection(state.winr)
-    -- highlight_selection sets winhighlight to CursorLine only; keep the menu colours too.
-    vim.wo[state.winr].winhighlight = "Normal:MenuNormal,NormalFloat:MenuNormal,FloatBorder:MenuBorder,"
-        .. vim.wo[state.winr].winhighlight
-    local function map(lhs, callback)
-        vim.keymap.set("n", lhs, callback, { buffer = state.bufnr, silent = true, nowait = true })
-    end
-    map("j", function() move(1) end)
-    map("k", function() move(-1) end)
-    map("<CR>", function() choose(selected()) end)
-    for i = 1, #keys do
-        map("<leader>" .. keys:sub(i, i), function() choose(state.panes[state.rows[i]]) end)
-    end
-    map(",t", function()
-        local pane = selected()
-        if pane then
-            close()
-            plex.tag_tab(pane)
-        end
-    end)
-    for _, lhs in ipairs({ "<Esc>", "<C-t>", "q" }) do
-        map(lhs, close)
-    end
-    local group = api.nvim_create_augroup("user.plex.picker", { clear = true })
-    api.nvim_create_autocmd("User", { group = group, pattern = "PlexChanged", callback = draw })
-    api.nvim_create_autocmd("VimResized", { group = group, callback = draw })
-    api.nvim_create_autocmd("WinLeave", { group = group, buffer = state.bufnr, once = true, callback = function()
-        vim.schedule(close)
-    end })
-    api.nvim_create_autocmd("BufWipeout", { group = group, buffer = state.bufnr, once = true, callback = function()
-        api.nvim_clear_autocmds({ group = group })
-    end })
-    draw()
 end
 
 return M

@@ -68,6 +68,23 @@ function M.subscribe(callback)
     end
 end
 
+-- nvim's own pane; when no client is viewing it, toasts inside nvim go unseen.
+local function home_visible(active_panes)
+    local home = tonumber(vim.env.ZELLIJ_PANE_ID)
+    return not home or active_panes[home]
+end
+
+local function banner(message)
+    -- Message passed as argv, never spliced into the script.
+    pcall(vim.system, {
+        "osascript",
+        "-e", "on run argv",
+        "-e", 'display notification (item 1 of argv) with title "Plex"',
+        "-e", "end run",
+        message,
+    }, { detach = true }, function() end)
+end
+
 function M.start(strategy, opts)
     if timer then
         return
@@ -78,6 +95,13 @@ function M.start(strategy, opts)
     local sound_path = opts.sound_path or "/System/Library/Sounds/Glass.aiff"
     -- Panes a Zellij client is looking at; their alerts are redundant.
     local active_panes = {}
+    local function deliver(message, level)
+        if home_visible(active_panes) or vim.fn.has("mac") == 0 then
+            vim.notify(message, level, { title = "Plex" })
+        else
+            banner(message)
+        end
+    end
     local last_events = {}
     local last_statuses = {}
     local baseline = true
@@ -124,11 +148,7 @@ function M.start(strategy, opts)
                                     if timer ~= monitor or active_panes[pane.pane_id] then
                                         return
                                     end
-                                    vim.notify(
-                                        ("%s · %s %s"):format(pane.directory, pane.command, message),
-                                        alert.level,
-                                        { title = "Plex" }
-                                    )
+                                    deliver(("%s · %s %s"):format(pane.directory, pane.command, message), alert.level)
                                     if sound then
                                         pcall(vim.system, { "afplay", sound_path }, { detach = true }, function() end)
                                     end
