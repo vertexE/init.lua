@@ -40,15 +40,4 @@ function M.select_tabs(panes)
     return tabs
 end
 
-function M.tabs(strategy, callback)
-    strategy.panes(function(panes, err)
-        if err then
-            callback(nil, err)
-            return
-        end
-
-        callback(M.select_tabs(panes))
-    end)
-end
-
 return M

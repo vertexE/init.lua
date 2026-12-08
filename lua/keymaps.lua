@@ -33,12 +33,11 @@ vim.keymap.set({ "n" }, "<C-.>", "<C-w>5>")
 vim.keymap.set({ "n" }, "<C-s>", "<C-w>-")
 
 -- Plex
-local plex = require("plex")
 vim.keymap.set("n", "<C-t>", function()
-    require("ui.tabline").open()
-end, { desc = "Plex: switch directory" })
+    require("plex.picker").open()
+end, { desc = "Plex: switch tab" })
 
-vim.keymap.set("n", "<leader>am", plex.message, { desc = "Plex: send message" })
+vim.keymap.set("n", "<leader>am", require("plex").message, { desc = "Plex: send message" })
 
 -- editing
 vim.keymap.set("n", "<Esc>", "<CMD>nohlsearch<CR>")

@@ -57,6 +57,15 @@ local function draw()
     end
     local git_end = #lines
     table.insert(lines, {})
+    table.insert(lines, { { "   plex", "Title" } })
+    local plex_start = #lines
+    local plex_rows = require("plex.ui").rows(CONTENT_WIDTH)
+    if #plex_rows == 0 then
+        table.insert(lines, { { "    No Plex tabs", "Comment" } })
+    end
+    vim.list_extend(lines, plex_rows)
+    local plex_end = #lines
+    table.insert(lines, {})
     local spotify_start = #lines + 1
     local spotify_rows, progress_row = require("spotify.ui").rows(CONTENT_WIDTH)
     vim.list_extend(lines, spotify_rows)
@@ -72,15 +81,21 @@ local function draw()
         table.insert(lines, { { "    No saved files", "Comment" } })
     end
     local grouped = {}
-    local function group(first, last)
+    -- `divider` draws a ├── rule between the section title (first line) and its content.
+    local function group(first, last, divider)
         table.insert(grouped, { { "╭" .. string.rep("─", WIDTH - 1), "WinSeparator" } })
         for i = first, last do
             table.insert(lines[i], 1, { "│ ", "WinSeparator" })
             table.insert(grouped, lines[i])
+            if divider and i == first and last > first then
+                table.insert(grouped, { { "├" .. string.rep("─", WIDTH - 1), "WinSeparator" } })
+            end
         end
         table.insert(grouped, { { "╰" .. string.rep("─", WIDTH - 1), "WinSeparator" } })
     end
     group(1, 1)
+    table.insert(grouped, {})
+    group(plex_start, plex_end, true)
     table.insert(grouped, {})
     state.spotify_row = #grouped + 1
     state.spotify_progress = progress_row
@@ -110,28 +125,14 @@ local function draw_progress()
     end
     -- Only progress/time rows change. Preserve Git, goto and metadata extmarks.
     local first = state.spotify_row + progress_row - 1
-    local content = {}
+    local partial = {}
     for i = progress_row, progress_row + 1 do
-        table.insert(rows[i], 1, { "│ ", "WinSeparator" })
-        local chunks = {}
-        for _, chunk in ipairs(rows[i]) do
-            chunks[#chunks + 1] = chunk[1]
-        end
-        content[#content + 1] = table.concat(chunks)
+        partial[#partial + 1] = vim.list_extend({ { "│ ", "WinSeparator" } }, rows[i])
     end
     vim.bo[state.bufnr].modifiable = true
     api.nvim_buf_clear_namespace(state.bufnr, namespace, first, first + 2)
     api.nvim_buf_clear_namespace(state.bufnr, spotify_namespace, first, first + 2)
-    api.nvim_buf_set_lines(state.bufnr, first, first + 2, false, content)
-    for i = progress_row, progress_row + 1 do
-        local col = 0
-        for _, chunk in ipairs(rows[i]) do
-            api.nvim_buf_set_extmark(state.bufnr, spotify_namespace, first + i - progress_row, col, {
-                end_col = col + #chunk[1], hl_group = chunk[2],
-            })
-            col = col + #chunk[1]
-        end
-    end
+    require("ui.extmarks").write_vlines_as_content(state.bufnr, spotify_namespace, partial, first)
     vim.bo[state.bufnr].modifiable = false
 end
 
@@ -219,6 +220,7 @@ M.toggle_split = function()
     api.nvim_create_autocmd("User", { group = group, pattern = { "GotoChanged", "StatusRedraw" }, callback = draw })
     api.nvim_create_autocmd("User", { group = group, pattern = "SpotifyChanged", callback = draw })
     api.nvim_create_autocmd("User", { group = group, pattern = "SpotifyProgress", callback = draw_progress })
+    api.nvim_create_autocmd("User", { group = group, pattern = "PlexChanged", callback = draw })
     api.nvim_create_autocmd("ColorScheme", { group = group, callback = function()
         require("spotify.ui").highlights()
         draw()

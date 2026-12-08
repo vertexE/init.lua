@@ -153,6 +153,17 @@ function Color:complement()
     return Color:from_hsl(h, self.s, self.l)
 end
 
+--- Mix two 0xRRGGBB integers; amount 1 is all `fg`, 0 is all `bg`.
+---@return integer
+function Color.blend_int(fg, bg, amount)
+    local color = 0
+    for _, place in ipairs({ 65536, 256, 1 }) do
+        local a, b = math.floor(fg / place) % 256, math.floor(bg / place) % 256
+        color = color + math.floor(b + (a - b) * amount + 0.5) * place
+    end
+    return color
+end
+
 ---@return string
 function Color:hex()
     return hsl_to_hex(self.h, self.s, self.l)

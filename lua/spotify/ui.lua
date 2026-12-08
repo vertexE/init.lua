@@ -1,14 +1,8 @@
 local M = {}
 local api = vim.api
 
-local function blend(fg, bg, amount)
-    local color = 0
-    for _, place in ipairs({ 65536, 256, 1 }) do
-        local a, b = math.floor(fg / place) % 256, math.floor(bg / place) % 256
-        color = color + math.floor(b + (a - b) * amount + 0.5) * place
-    end
-    return color
-end
+local blend = require("color").blend_int
+local truncate = require("ui.text").truncate
 
 function M.highlights()
     local function hl(name)
@@ -20,21 +14,6 @@ function M.highlights()
         local color = blend(green, bg, 0.15 + 0.85 * level / 16)
         api.nvim_set_hl(0, "SpotifyProgress" .. level, { fg = color, bg = bg })
     end
-end
-
-local function truncate(text, width)
-    text = vim.fn.strtrans(text or "")
-    if vim.fn.strdisplaywidth(text) <= width then
-        return text
-    end
-    local result = ""
-    for _, char in ipairs(vim.fn.split(text, "\\zs")) do
-        if vim.fn.strdisplaywidth(result .. char) > width - 1 then
-            break
-        end
-        result = result .. char
-    end
-    return result .. "…"
 end
 
 local function time(ms)

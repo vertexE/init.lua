@@ -76,10 +76,8 @@ function M.start(strategy, opts)
     opts = opts or {}
     local sound = vim.F.if_nil(opts.sound, vim.fn.has("mac") == 1)
     local sound_path = opts.sound_path or "/System/Library/Sounds/Glass.aiff"
+    -- Panes a Zellij client is looking at; their alerts are redundant.
     local active_panes = {}
-    local function is_active(pane_id)
-        return opts.is_terminal_focused and opts.is_terminal_focused() and active_panes[pane_id]
-    end
     local last_events = {}
     local last_statuses = {}
     local baseline = true
@@ -92,85 +90,87 @@ function M.start(strategy, opts)
             return
         end
         pending = true
-        local function query()
-            strategy.panes(function(panes, err)
-                if timer ~= monitor then
-                    return
-                end
-                pending = false
-                if panes then
-                    for _, pane in ipairs(panes) do
-                        local active = is_active(pane.pane_id)
-                        if active then
-                            cancel_debounce(pane.pane_id)
+        local function handle(panes, err)
+            pending = false
+            if panes then
+                for _, pane in ipairs(panes) do
+                    local active = active_panes[pane.pane_id]
+                    if active then
+                        cancel_debounce(pane.pane_id)
+                    end
+                    local state = M.from_pane(pane)
+                    local previous_status = last_statuses[pane.pane_id]
+                    local finished = previous_status == "working"
+                        and state.status == "done"
+                        and pane.attention.source ~= "PaneIdle"
+                    last_statuses[pane.pane_id] = state.status
+                    local alert = alerts[state.status]
+                    if alert then
+                        local message = pane.attention.source == "PaneIdle" and "ready to be looked at" or alert.text
+                        if state.status == "needs_input" then
+                            message = input_messages[state.kind]
+                                or (pane.attention.source == "Bell" and "rang bell")
+                                or message
                         end
-                        local state = M.from_pane(pane)
-                        local previous_status = last_statuses[pane.pane_id]
-                        local finished = previous_status == "working"
-                            and state.status == "done"
-                            and pane.attention.source ~= "PaneIdle"
-                        last_statuses[pane.pane_id] = state.status
-                        local alert = alerts[state.status]
-                        if alert then
-                            local message = pane.attention.source == "PaneIdle" and "ready to be looked at" or alert.text
-                            if state.status == "needs_input" then
-                                message = input_messages[state.kind]
-                                    or (pane.attention.source == "Bell" and "rang bell")
-                                    or message
-                            end
-                            local events = last_events[pane.pane_id] or {}
-                            last_events[pane.pane_id] = events
-                            local changed_ms = pane.attention.changed_ms
-                            if events[state.status] ~= changed_ms then
-                                events[state.status] = changed_ms
-                                cancel_debounce(pane.pane_id)
-                                if (state.unread or finished) and not baseline and not active then
-                                    local function notify()
-                                        debounces[pane.pane_id] = nil
-                                        if timer ~= monitor or is_active(pane.pane_id) then
-                                            return
-                                        end
-                                        vim.notify(
-                                            ("%s · %s %s"):format(pane.directory, pane.command, message),
-                                            alert.level,
-                                            { title = "Plex" }
-                                        )
-                                        if sound then
-                                            pcall(vim.system, { "afplay", sound_path }, { detach = true }, function() end)
-                                        end
+                        local events = last_events[pane.pane_id] or {}
+                        last_events[pane.pane_id] = events
+                        local changed_ms = pane.attention.changed_ms
+                        if events[state.status] ~= changed_ms then
+                            events[state.status] = changed_ms
+                            cancel_debounce(pane.pane_id)
+                            if (state.unread or finished) and not baseline and not active then
+                                local function notify()
+                                    debounces[pane.pane_id] = nil
+                                    if timer ~= monitor or active_panes[pane.pane_id] then
+                                        return
                                     end
-                                    if pane.attention.source == "PaneIdle" then
-                                        notify()
-                                    else
-                                        debounces[pane.pane_id] = vim.defer_fn(notify, 2000)
+                                    vim.notify(
+                                        ("%s · %s %s"):format(pane.directory, pane.command, message),
+                                        alert.level,
+                                        { title = "Plex" }
+                                    )
+                                    if sound then
+                                        pcall(vim.system, { "afplay", sound_path }, { detach = true }, function() end)
                                     end
                                 end
+                                if pane.attention.source == "PaneIdle" then
+                                    notify()
+                                else
+                                    debounces[pane.pane_id] = vim.defer_fn(notify, 2000)
+                                end
                             end
-                        else
-                            cancel_debounce(pane.pane_id)
                         end
+                    else
+                        cancel_debounce(pane.pane_id)
                     end
-                    baseline = false
                 end
-                for callback in pairs(subscribers) do
-                    callback(panes, err)
-                end
-            end, active_panes)
+                baseline = false
+            end
+            for callback in pairs(subscribers) do
+                callback(panes, err)
+            end
         end
-        active_panes = {}
-        if opts.is_terminal_focused and opts.is_terminal_focused() then
-            strategy.clients(function(clients)
-                if timer ~= monitor then
-                    return
-                end
-                for _, client in ipairs(clients or {}) do
-                    active_panes[client] = true
-                end
-                query()
-            end)
-        else
-            query()
+        -- Query clients and panes concurrently; handle once both return.
+        local result, remaining = {}, 2
+        local function join()
+            remaining = remaining - 1
+            if remaining > 0 or timer ~= monitor then
+                return
+            end
+            active_panes = {}
+            for _, client in ipairs(result.clients or {}) do
+                active_panes[client] = true
+            end
+            handle(result.panes, result.err)
         end
+        strategy.clients(function(clients)
+            result.clients = clients
+            join()
+        end)
+        strategy.panes(function(panes, err)
+            result.panes, result.err = panes, err
+            join()
+        end)
     end))
 end
 

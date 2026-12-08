@@ -75,7 +75,6 @@ local M = {
                 "lazy",
                 "mason",
                 "notify",
-                "toggleterm",
                 "lazyterm",
             },
             callback = function()

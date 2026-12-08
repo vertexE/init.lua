@@ -108,8 +108,7 @@ M.mode = function()
 end
 
 M.tools = function()
-    local is_toggleterm = vim.bo.filetype == "toggleterm"
-    if valid.tools and cache.tools_toggleterm == is_toggleterm then
+    if valid.tools then
         return vlines_to_inline_hl(cache.tools)
     end
 
@@ -117,9 +116,7 @@ M.tools = function()
     local vlines = {
         { "", "CodeLensSeparator" },
     }
-    if is_toggleterm then
-        table.insert(vlines, { " term", "CodeLensContentIcon" })
-    elseif #clients > 0 then
+    if #clients > 0 then
         table.insert(vlines, { "", "CodeLensContentIcon" })
     else
         table.insert(vlines, { "󰔟", "CodeLensContentIcon" })
@@ -131,7 +128,6 @@ M.tools = function()
 
     table.insert(vlines, { "", "CodeLensSeparator" })
     cache.tools = vlines
-    cache.tools_toggleterm = is_toggleterm
     valid.tools = true
 
     return vlines_to_inline_hl(vlines)

@@ -1,20 +1,15 @@
 local panes = require("plex.panes")
 
-local M = { name = "Zellij" }
-
-local session = "nvim-mux"
+local M = {}
 
 local function failure(kind, message)
     return { kind = kind, message = message }
 end
 
 function M.session_name()
-    return session
+    return vim.env.ZELLIJ_SESSION_NAME
 end
 
-function M.attach_command()
-    return "exec zellij attach --create " .. session
-end
 
 local function run(args, label, callback)
     if vim.fn.executable("zellij") == 0 then
@@ -44,13 +39,8 @@ local function run(args, label, callback)
 end
 
 local function action(args, callback)
+    local session = M.session_name()
     run(vim.list_extend({ "--session", session, "action" }, args), args[1] .. " for " .. session, callback)
-end
-
-function M.check_version(callback)
-    run({ "--version" }, "version check", function(_, err)
-        callback(err)
-    end)
 end
 
 function M.clients(callback)
@@ -119,6 +109,8 @@ function M.panes(callback)
         end
 
         local records = {}
+        -- nvim's own pane; its tab is home and is never listed.
+        local home, home_tab = tonumber(vim.env.ZELLIJ_PANE_ID), nil
         for _, pane in ipairs(raw_panes) do
             if type(pane) ~= "table" or type(pane.is_plugin) ~= "boolean" then
                 callback(nil, failure("invalid_json", "Zellij list-panes returned an invalid pane"))
@@ -140,6 +132,9 @@ function M.panes(callback)
                     return
                 end
 
+                if pane.id == home then
+                    home_tab = pane.tab_id
+                end
                 if pane.is_selectable and not pane.is_suppressed and not pane.exited then
                     local name = nonempty_string(pane.tab_name) or ("Tab #" .. (pane.tab_position + 1))
                     local tag, title = panes.split_tab_name(name)
@@ -163,6 +158,11 @@ function M.panes(callback)
                     }
                 end
             end
+        end
+        if home_tab then
+            records = vim.tbl_filter(function(record)
+                return record.tab_id ~= home_tab
+            end, records)
         end
         callback(records)
     end)
@@ -188,43 +188,21 @@ function M.send_message(pane_id, message, callback)
     end)
 end
 
-function M.focus(tab, focused_pane, callback)
-    local target = tab.pane_id
-    if focused_pane == target then
-        callback()
-        return
-    end
-    M.focus_pane(tab.pane_id, function(err)
+function M.focus(tab, callback)
+    M.focus_tab(tab.tab_id, function(err)
         if err then
             callback(err.message)
             return
         end
-        M.clients(function(clients, client_err)
-            if client_err then
-                callback(client_err.message)
-            elseif #clients ~= 1 then
-                callback("Zellij focus requires one client attached to " .. M.session_name())
-            elseif clients[1] == target then
-                callback()
-            else
-                -- Until a client sends its first key, focus-pane-id can route to the CLI
-                -- client. go-to-tab-by-id falls back to the attached client.
-                M.focus_tab(tab.tab_id, function(tab_err)
-                    if tab_err then
-                        callback(tab_err.message)
-                        return
-                    end
-                    M.clients(function(updated, verify_err)
-                        if verify_err then
-                            callback(verify_err.message)
-                        elseif #updated == 1 and updated[1] == target then
-                            callback()
-                        else
-                            callback("Zellij could not focus the selected pane. Press a key in Zellij and pick again.")
-                        end
-                    end)
-                end)
-            end
+        -- The tab switch already lands on its focused pane; only focus other panes.
+        if tab.is_focused then
+            callback()
+            return
+        end
+        M.focus_pane(tab.pane_id, function(pane_err)
+            -- A stale pane list can still target the focused pane; Zellij reports that as failure.
+            local message = pane_err and pane_err.message
+            callback(message and not message:find("is already focused", 1, true) and message or nil)
         end)
     end)
 end

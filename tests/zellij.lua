@@ -1,5 +1,7 @@
 -- Run from config root: nvim --headless -u NONE -i NONE -l tests/zellij.lua
 vim.opt.runtimepath:prepend(".")
+vim.env.ZELLIJ_SESSION_NAME = "test-session"
+vim.env.ZELLIJ_PANE_ID = nil
 
 local zellij = require("plex.zellij")
 local panes = require("plex.panes")
@@ -31,7 +33,7 @@ vim.fn.executable = function(name)
     equal("zellij", name)
     return executable
 end
-local expected_command = { "zellij", "--session", "nvim-mux", "action", "list-panes", "--all", "--json" }
+local expected_command = { "zellij", "--session", "test-session", "action", "list-panes", "--all", "--json" }
 vim.system = function(command, _, callback)
     equal(expected_command, command)
     callback(response)
@@ -39,8 +41,8 @@ end
 
 local function query()
     local done, tabs, err
-    panes.tabs(zellij, function(result, failure)
-        done, tabs, err = true, result, failure
+    zellij.panes(function(result, failure)
+        done, tabs, err = true, result and panes.select_tabs(result), failure
     end)
     assert(vim.wait(1000, function()
         return done
@@ -48,7 +50,7 @@ local function query()
     return tabs, err
 end
 
-equal("nvim-mux", zellij.session_name())
+equal("test-session", zellij.session_name())
 executable = 0
 local _, err = query()
 equal("missing_binary", err.kind)
@@ -106,6 +108,21 @@ equal({ status = "needs_input", unread = false, kind = "question", indicator = "
     attention = { status = "NeedsYou", seen = true, detail = { kind = "Question" } },
 }))
 
+-- nvim's own pane marks its tab as home; that whole tab is never listed.
+vim.env.ZELLIJ_PANE_ID = "11"
+response = {
+    code = 0,
+    stdout = vim.json.encode({
+        pane(11, { tab_id = 1, tab_position = 0, pane_command = "nvim" }),
+        pane(12, { tab_id = 1, tab_position = 0 }),
+        pane(13, { tab_id = 2, tab_position = 1 }),
+    }),
+}
+equal({ 13 }, vim.tbl_map(function(tab)
+    return tab.pane_id
+end, query()))
+vim.env.ZELLIJ_PANE_ID = nil
+
 response = { code = 0, stdout = "[]" }
 equal({}, query())
 response = { code = 0, stdout = "{" }
@@ -124,22 +141,7 @@ _, err = query()
 equal("command_failed", err.kind)
 assert(err.message:find("Session not found", 1, true))
 
-local function check_version(stdout)
-    response = { code = 0, stdout = stdout }
-    local done, version_err
-    zellij.check_version(function(failure)
-        done, version_err = true, failure
-    end)
-    assert(vim.wait(1000, function()
-        return done
-    end))
-    return version_err
-end
-expected_command = { "zellij", "--version" }
-equal(nil, check_version("zellij 0.45.1\n"))
-equal(nil, check_version("zellij 0.46.0\n"))
-
-expected_command = { "zellij", "--session", "nvim-mux", "action", "dump-screen", "--pane-id", "terminal_6" }
+expected_command = { "zellij", "--session", "test-session", "action", "dump-screen", "--pane-id", "terminal_6" }
 response = { code = 0, stdout = "agent output\n" }
 local dumped
 zellij.dump_pane(6, function(stdout, dump_err)
@@ -148,6 +150,29 @@ zellij.dump_pane(6, function(stdout, dump_err)
 end)
 assert(vim.wait(1000, function() return dumped ~= nil end))
 equal("agent output\n", dumped)
+
+-- Focus: switch tab, then focus the pane unless the tab switch already did.
+local actions = {}
+local focus_result
+vim.system = function(command, _, callback)
+    actions[#actions + 1] = command[5]
+    callback(focus_result(command[5]))
+end
+focus_result = function() return { code = 0, stdout = "" } end
+local focus_err = false
+zellij.focus({ tab_id = 3, pane_id = 7, is_focused = true }, function(e) focus_err = e end)
+assert(vim.wait(1000, function() return focus_err ~= false end))
+equal({ { "go-to-tab-by-id" }, nil }, { actions, focus_err })
+actions, focus_err = {}, false
+focus_result = function(action)
+    if action == "focus-pane-id" then
+        return { code = 1, stderr = "Pane Terminal(7) is already focused" }
+    end
+    return { code = 0, stdout = "" }
+end
+zellij.focus({ tab_id = 3, pane_id = 7, is_focused = false }, function(e) focus_err = e end)
+assert(vim.wait(1000, function() return focus_err ~= false end))
+equal({ { "go-to-tab-by-id", "focus-pane-id" }, nil }, { actions, focus_err })
 
 local levels = vim.log.levels
 local messages, sounds = {}, {}
@@ -213,14 +238,13 @@ local function poll(status, changed_ms, seen, source, kind)
     end))
     if not hold_debounces then flush() end
 end
-local native_terminal_focused = false
+local viewing = false
 zellij.clients = function(callback)
-    callback({ sample.pane_id })
+    callback(viewing and { sample.pane_id } or {})
 end
 notify.start(zellij, {
     sound = true,
     sound_path = "/test/sound.aiff",
-    is_terminal_focused = function() return native_terminal_focused end,
 })
 vim.uv.new_timer = new_timer
 poll("NeedsYou", 42, false)
@@ -283,14 +307,14 @@ flush()
 equal(2, #messages)
 poll("Done", 65, false)
 -- Focusing pane cancels queued alert; leaving does not replay it.
-native_terminal_focused = true
+viewing = true
 poll("Done", 65, false)
 flush()
 equal(2, #messages)
 poll("NeedsYou", 66, false)
 flush()
 equal(2, #messages)
-native_terminal_focused = false
+viewing = false
 poll("NeedsYou", 66, false)
 flush()
 equal(2, #messages)
@@ -301,103 +325,5 @@ assert(stopped and closed)
 flush()
 equal(2, #messages)
 vim.defer_fn = defer_fn
-
--- Idle fallback: actual elapsed time, deduplication, resets, process filtering.
-messages, sounds = {}, {}
-local now = 0
-local hrtime = vim.uv.hrtime
-vim.uv.hrtime = function() return now * 1e6 end
-local dump, dump_err = "prompt", nil
-local dumps = 0
-zellij.dump_pane = function(id, callback)
-    equal(sample.pane_id, id)
-    dumps = dumps + 1
-    callback(dump, dump_err)
-end
-sample.attention = nil
-other_sample = nil
-zellij.panes = function(callback)
-    callback({ vim.deepcopy(sample) })
-end
-vim.uv.new_timer = function()
-    return {
-        start = function(_, _, _, callback) tick = callback end,
-        stop = function() end,
-        close = function() end,
-    }
-end
-local fallback_polls = 0
-local unsubscribe_fallback = notify.subscribe(function() fallback_polls = fallback_polls + 1 end)
-local function idle_poll(ms)
-    now = ms
-    local previous = fallback_polls
-    tick()
-    assert(vim.wait(1000, function() return fallback_polls > previous end))
-end
-local terminal_focused = false
-local client_pane = sample.pane_id
-zellij.clients = function(callback)
-    callback({ client_pane })
-end
-notify.start(zellij, { sound = false, is_terminal_focused = function() return terminal_focused end })
-vim.uv.new_timer = new_timer
-idle_poll(0)
-idle_poll(1999)
-equal(0, #messages)
-idle_poll(2000)
-equal({ { "project · codex ready to be looked at", levels.INFO } }, messages)
-idle_poll(5000)
-equal(1, #messages)
-dump = "new output"
-idle_poll(6000)
-idle_poll(7999)
-equal(1, #messages)
-idle_poll(8000)
-equal(2, #messages)
-sample.command = "bash"
-local previous_dumps = dumps
-idle_poll(9000)
-equal(previous_dumps, dumps)
-sample.command = "claude"
-idle_poll(10000)
-idle_poll(12000)
-equal("project · claude ready to be looked at", messages[3][1])
-dump_err = { kind = "command_failed" }
-idle_poll(13000)
-dump_err = nil
-idle_poll(14000)
-idle_poll(15999)
-equal(3, #messages)
-idle_poll(16000)
-equal(4, #messages)
--- Typing pauses in viewed pane stay quiet; hiding does not replay observed output.
-terminal_focused = true
-dump = "typing"
-idle_poll(17000)
-idle_poll(19000)
-equal(4, #messages)
-dump = "typing more"
-idle_poll(20000)
-terminal_focused = false
-idle_poll(22000)
-equal(4, #messages)
-idle_poll(24000)
-equal(4, #messages)
--- New background output still earns an alert with terminal hidden.
-dump = "background response"
-idle_poll(25000)
-idle_poll(27000)
-equal(5, #messages)
--- Another pane receiving input must not suppress this pane.
-terminal_focused = true
-client_pane = sample.pane_id + 1
-dump = "other background response"
-idle_poll(28000)
-idle_poll(30000)
-equal(6, #messages)
-notify.stop()
-unsubscribe_fallback()
-vim.uv.hrtime = hrtime
-vim.uv.new_timer = new_timer
 
 print("Zellij pane query and attention tests passed")
