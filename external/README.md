@@ -74,3 +74,14 @@ If theme doesn't appear, check folder nesting and both filenames. Finder hides
 `.obsidian` by default; press `Cmd+Shift+.` to show hidden files.
 
 Reference: [Obsidian theme development and local loading](https://docs.obsidian.md/Themes/App+themes/Build+a+theme).
+
+## Zellij
+
+Plex layout: [`zellij/plex.kdl`](zellij/plex.kdl). Opens nvim in the first tab,
+named `home`.
+
+```sh
+mkdir -p ~/.config/zellij/layouts
+cp ~/.config/nvim/external/zellij/plex.kdl ~/.config/zellij/layouts/plex.kdl
+zellij --layout plex
+```
