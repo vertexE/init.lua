@@ -1,8 +1,20 @@
 -- PlexTree: hand a visual selection to Claude in a throwaway worktree tab.
 local git_worktree = require("vcs.git_worktree")
+local skeleton = require("ui.skeleton")
 local zellij = require("plex.zellij")
 
 local M = {}
+-- Worktree id -> skeleton drawn over the selection until its work is applied or discarded.
+--- @type table<string, ui.Skeleton>
+local skeletons = {}
+
+local function clear(wt)
+    local s = skeletons[wt.id]
+    if s then
+        s.stop()
+        skeletons[wt.id] = nil
+    end
+end
 
 local function notify(message, level)
     vim.notify(message, level or vim.log.levels.INFO, { title = "PlexTree" })
@@ -52,8 +64,10 @@ function M.run(bufnr, line1, line2)
     local lines = vim.api.nvim_buf_get_lines(bufnr, line1 - 1, line2, false)
     local prompt = M.prompt(relpath, line1, line2, vim.bo[bufnr].filetype, lines)
     local name = ("tree:%s@%s"):format(vim.fn.fnamemodify(relpath, ":t"), wt.id)
+    skeletons[wt.id] = skeleton.start(bufnr, { line1, line2 }, { label = wt.id })
     zellij.new_command_tab(wt.path, name, { "claude", prompt }, function(tab_err)
         if tab_err then
+            clear(wt)
             notify(tab_err.message, vim.log.levels.ERROR)
         end
     end)
@@ -61,6 +75,14 @@ end
 
 --- Patch the worktree's changes onto the main repo (3-way merge).
 function M.apply(wt)
+    -- Nothing to apply yet: keep the skeleton up while Claude is still working.
+    local head, err = git_worktree.commit(wt)
+    if not head then
+        notify(err, vim.log.levels.WARN)
+        return
+    end
+    -- Clear before the reload, even on conflicts, so the markers aren't hidden under pills.
+    clear(wt)
     local ok, message = git_worktree.apply(wt)
     notify(message, ok and vim.log.levels.INFO or vim.log.levels.ERROR)
     vim.cmd.checktime({ mods = { silent = true } })
@@ -85,6 +107,12 @@ function M.diff(wt)
     require("gitsigns").diff(sha)
 end
 
+--- Skeleton for a worktree's selection, if one is drawn.
+--- @return ui.Skeleton|nil
+function M.skeleton(wt)
+    return skeletons[wt.id]
+end
+
 --- Close the worktree's tabs, then remove it.
 function M.remove(wt, tab_ids)
     if vim.fn.confirm(("Remove worktree %s? Unapplied changes are lost."):format(wt.id), "&Yes\n&No", 2) ~= 1 then
@@ -93,6 +121,9 @@ function M.remove(wt, tab_ids)
     local pending = #tab_ids
     local function finish()
         local ok, err = git_worktree.remove(wt)
+        if ok then
+            clear(wt)
+        end
         notify(ok and ("Removed worktree " .. wt.id) or vim.trim(err or ""), ok and vim.log.levels.INFO or vim.log.levels.ERROR)
     end
     if pending == 0 then
