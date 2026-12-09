@@ -46,7 +46,7 @@ local function process(pane)
     -- Non-agent foreground commands (npm run test, …) count as working; lazygit just sits open.
     local working = state == "working"
         or (state == "idle" and not agent and not shells[command] and command ~= "lazygit")
-    local icon = agent and "󰛄" or command == "lazygit" and "" or ""
+    local icon = agent and "󰛄" or command == "lazygit" and "" or ""
     local group = "Comment"
     if state == "needs_input" or state == "failed" then
         group = "PlexNeedsInput"

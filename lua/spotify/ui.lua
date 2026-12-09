@@ -48,9 +48,14 @@ end
 function M.rows(width)
     local client = require("spotify")
     local state = client.get()
-    local label = " 󰓇  spotify" .. (not state.logged_in and " - login" or state.error and " - error"
-        or not state.name and (state.is_playing and " - unavailable" or " - idle") or "")
-    local rows = { { { label, "Title" } } }
+    local label = " 󰓇  spotify"
+    local status = (
+        not state.logged_in and " - login"
+        or state.error and " - error"
+        or not state.name and (state.is_playing and " - unavailable" or " - idle")
+        or ""
+    )
+    local rows = { { { label, "Title" }, { status, "Comment" } } }
     if state.error then
         rows[#rows + 1] = { { " " .. truncate(state.error:gsub("^Spotify: ", ""), width - 1), "DiagnosticError" } }
     end
@@ -71,8 +76,18 @@ function M.rows(width)
     bar[#bar + 1] = { "╴", "SpotifyProgress" .. (fraction >= 1 and 16 or 0) }
     local progress_row = #rows + 1
     rows[#rows + 1] = bar
-    rows[#rows + 1] = { { " " .. truncate(time(progress) .. " / " .. time(state.duration_ms)
-        .. (state.stale and " stale" or state.is_playing and " playing" or " paused"), width - 1), "Comment" } }
+    rows[#rows + 1] = {
+        {
+            " " .. truncate(
+                time(progress)
+                    .. " / "
+                    .. time(state.duration_ms)
+                    .. (state.stale and " stale" or state.is_playing and " playing" or " paused"),
+                width - 1
+            ),
+            "Comment",
+        },
+    }
     return rows, progress_row
 end
 

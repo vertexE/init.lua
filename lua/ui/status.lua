@@ -22,7 +22,7 @@ local function draw()
     end
     local status = state.status or { files = {}, message = "Loading…" }
     local lines = {
-        { { "   ", "MiniIconsGreen" }, { "editing ", "Comment" }, { vim.fn.fnamemodify(vim.fn.getcwd(), ":t"), "MiniIconsOrange" } },
+        { { "   ", "Title" }, { "editing ", "Comment" }, { vim.fn.fnamemodify(vim.fn.getcwd(), ":t"), "MiniIconsOrange" } },
         {},
         { { "   git", "Title" } },
     }

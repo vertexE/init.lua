@@ -541,14 +541,170 @@ local function gruvbox()
     apply(colors, syntax, diff, colors.surface2, colors.surface1)
 end
 
+local function accent_variant(colors, diff)
+    local Color = require("color")
+
+    -- Shared role mapping: green = main accent, yellow = functions, teal = strings,
+    -- peach = numbers, red = errors, lavender = types.
+    local syntax = {
+        keyword = colors.green,
+        operator = colors.subtext1,
+        func = colors.yellow,
+        method = colors.flamingo,
+        string = colors.teal,
+        property = colors.overlay2,
+        type = colors.lavender,
+        constant = Color:from_hex(colors.peach):lighten(8):hex(),
+        number = colors.peach,
+        punctuation = colors.overlay1,
+        variable = colors.text,
+        parameter = Color:from_hex(colors.text):darken(8):hex(),
+        comment = colors.overlay1,
+    }
+
+    apply(colors, syntax, diff, colors.surface2, colors.surface1)
+end
+
+-- Loud, neon, synthwave: hot pink on deep plum with icy teal strings.
+local function hot_pink()
+    accent_variant({
+        rosewater = "#FFD6EA",
+        flamingo = "#F7A8CF",
+        red = "#FF6B6B",
+        maroon = "#D9545E",
+        pink = "#FF8FC4",
+        purple = "#C792EA",
+        mauve = "#E07AB8",
+        peach = "#FFB38A",
+        yellow = "#FFC2E0",
+        green = "#FF4FA3",
+        teal = "#9ED8E8",
+        sky = "#B8E4F0",
+        sapphire = "#6FB8CC",
+        blue = "#8CC8DC",
+        lavender = "#E6B3FF",
+        text = "#F5E1EC",
+        subtext1 = "#D9BFCE",
+        subtext0 = "#B89AAD",
+        overlay2 = "#C99BB6",
+        overlay1 = "#8F6A82",
+        overlay0 = "#5E4256",
+        surface2 = "#3D2236",
+        surface1 = "#2C1828",
+        surface0 = "#1E0F1A",
+        base = "#130810",
+        mantle = "#0F060D",
+        crust = "#0B040A",
+    }, {
+        add = "#A8F0C0",
+        add_bg = "#173A2A",
+        add_word_bg = "#24573F",
+        change = "#F0D890",
+        change_bg = "#3A3018",
+        change_word_bg = "#5E4E26",
+        delete = "#FF9A9A",
+        delete_bg = "#4A1A24",
+        delete_word_bg = "#7A2A38",
+    })
+end
+
+-- Calm, warm, classic terminal: amber on warm near-black with sage strings.
+local function amber()
+    accent_variant({
+        rosewater = "#F5E6C8",
+        flamingo = "#E8CFA0",
+        red = "#F07860",
+        maroon = "#C9604C",
+        pink = "#E8A87C",
+        purple = "#C9A0DC",
+        mauve = "#D9A05B",
+        peach = "#FF8C42",
+        yellow = "#F2D388",
+        green = "#FFA630",
+        teal = "#9DBF9E",
+        sky = "#B5D1B0",
+        sapphire = "#7FA58A",
+        blue = "#A3B8A0",
+        lavender = "#E0C9A0",
+        text = "#EDE0CC",
+        subtext1 = "#CDBC9F",
+        subtext0 = "#A8977C",
+        overlay2 = "#BFA27A",
+        overlay1 = "#85745C",
+        overlay0 = "#5A4C3A",
+        surface2 = "#3A2E20",
+        surface1 = "#2A2117",
+        surface0 = "#1C1610",
+        base = "#0F0B07",
+        mantle = "#0C0905",
+        crust = "#090704",
+    }, {
+        add = "#C8E0A0",
+        add_bg = "#263420",
+        add_word_bg = "#3D5230",
+        change = "#F2D388",
+        change_bg = "#3A3018",
+        change_word_bg = "#5E4E26",
+        delete = "#FFB0A0",
+        delete_bg = "#4A2219",
+        delete_word_bg = "#73362A",
+    })
+end
+
+-- Cool, soft, a bit playful: violet on ink purple with bright aqua strings.
+local function violet()
+    accent_variant({
+        rosewater = "#F0E0FF",
+        flamingo = "#D8C0FF",
+        red = "#FF7AA8",
+        maroon = "#D95F8C",
+        pink = "#E0A8FF",
+        purple = "#C3A6FF",
+        mauve = "#B89CFF",
+        peach = "#FFB08A",
+        yellow = "#D9CCFF",
+        green = "#A98BFF",
+        teal = "#7FD8D0",
+        sky = "#9EE6DF",
+        sapphire = "#5FB8B0",
+        blue = "#8FB8F0",
+        lavender = "#F0B8E0",
+        text = "#E6E0F5",
+        subtext1 = "#C4BCDB",
+        subtext0 = "#A097BA",
+        overlay2 = "#B0A0D8",
+        overlay1 = "#776D96",
+        overlay0 = "#4F4669",
+        surface2 = "#302847",
+        surface1 = "#221C35",
+        surface0 = "#171226",
+        base = "#0C0916",
+        mantle = "#0A0712",
+        crust = "#07050E",
+    }, {
+        add = "#A0F0C8",
+        add_bg = "#15352C",
+        add_word_bg = "#225442",
+        change = "#E6D490",
+        change_bg = "#332C1C",
+        change_word_bg = "#57492A",
+        delete = "#FF9ABA",
+        delete_bg = "#45182C",
+        delete_word_bg = "#702845",
+    })
+end
+
 local variants = {
+    hot_pink = hot_pink,
+    amber = amber,
+    violet = violet,
     forest_canopy = forest_canopy,
     kanagawa = kanagawa,
     gruvbox = gruvbox,
 }
 
 M.setup = function(variant)
-    variant = variant or "forest_canopy"
+    variant = variant or "hot_pink"
     local setup = assert(variants[variant], "Unknown rose theme variant: " .. tostring(variant))
     setup()
 end

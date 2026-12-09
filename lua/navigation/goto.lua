@@ -1,7 +1,6 @@
 local M = {}
 local H = {}
 
--- TODO: when opening menu, cursor should appear on current file (if I'm in that file) / the last accessed file
 -- TODO: extmark text over buffer to display file name, symbol, if it's edited, Comment hl on full path, file size, etc.
 --       ^the above would also require an autocommand for when we switch modes to know when to show/hide tasks
 
@@ -50,7 +49,7 @@ local function changed()
     vim.api.nvim_exec_autocmds("User", { pattern = "GotoChanged" })
 end
 
---- add the current buffer to the file list
+--- add the current buffer to the top of the file list; re-adding a file moves it there
 M.add = function()
     local bufnr = vim.api.nvim_get_current_buf()
     if not H.is_supported_buf(bufnr) then
@@ -60,9 +59,13 @@ M.add = function()
     local name = vim.api.nvim_buf_get_name(bufnr)
     local fpath = vim.fn.fnamemodify(name, ":p:.")
     local cl = vim.fn.getpos(".")[2]
-    fs.append_line(filepath(), string.format("%s:%d", fpath, cl))
-    state.should_refresh_cached_goto_list = true
-    changed()
+    local files = { { path = fpath, cl = cl } }
+    for _, file in ipairs(M.list()) do
+        if file.path ~= fpath then
+            files[#files + 1] = file
+        end
+    end
+    H.sync(files)
 end
 
 --- check if goto supports this buf type
@@ -130,85 +133,60 @@ M.quick_open = function(i)
     end
 end
 
---- open an editable float
+--- Picker rows: file name, then its directory dimmed.
+--- @param files goto.File[]
+--- @param max_width integer
+local function rows(files, max_width)
+    local truncate = require("ui.text").truncate
+    return vim.tbl_map(function(file)
+        local name = vim.fn.fnamemodify(file.path, ":t")
+        local dir = vim.fn.fnamemodify(file.path, ":h")
+        local row = { { name } }
+        if dir ~= "." then
+            local room = max_width - vim.fn.strdisplaywidth(name) - 2
+            row[2] = { "  " .. truncate(dir, room), "Comment" }
+        end
+        return { row = row, value = file, search = file.path }
+    end, files)
+end
+
+--- pick a saved goto with the namu-style picker
 M.menu = function()
+    local files = M.list()
+    if #files == 0 then
+        vim.notify("No goto files; add one with <leader>fa", vim.log.levels.WARN)
+        return
+    end
     local winr = vim.api.nvim_get_current_win()
-    local editor_width = vim.o.columns
-    local editor_height = vim.o.lines
-    local width = math.floor(0.7 * editor_width)
-    local height = math.floor(0.32 * editor_height)
-    local row = (editor_height - height) / 2
-    local col = (editor_width - width) / 2
-
-    local float_buf = vim.api.nvim_create_buf(false, true)
-    local float_winr = vim.api.nvim_open_win(float_buf, true, {
-        title = vim.fn.fnamemodify("", ":p:h"),
-        relative = "editor",
-        row = row,
-        col = col,
-        width = width,
-        height = height,
-        style = "minimal",
-        border = "rounded",
-    })
-    vim.api.nvim_set_option_value("buftype", "nofile", { buf = float_buf, scope = "local" })
-    vim.wo[float_winr].signcolumn = "yes"
-    vim.wo[float_winr].cursorline = false
-    vim.wo[float_winr].cursorcolumn = false
-    vim.cmd("hi Cursor blend=100")
-
-    vim.cmd("edit " .. filepath())
-    float_buf = vim.api.nvim_get_current_buf()
-
-    local position_ns = vim.api.nvim_create_namespace("user.goto.position")
-    local function update_position()
-        local selected = vim.api.nvim_win_get_cursor(float_winr)[1]
-        vim.api.nvim_buf_clear_namespace(float_buf, position_ns, 0, -1)
-        for line = 1, vim.api.nvim_buf_line_count(float_buf) do
-            vim.api.nvim_buf_set_extmark(float_buf, position_ns, line - 1, 0, {
-                virt_text = { { line == selected and "▎ " or "  ", "ReplaceMode" } },
-                virt_text_pos = "inline",
-            })
+    local max_width = math.floor(0.7 * vim.o.columns)
+    -- Start on the current file when it's saved.
+    local current = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(0), ":p:.")
+    local initial = 1
+    for i, file in ipairs(files) do
+        if file.path == current then
+            initial = i
+            break
         end
     end
-    vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "TextChanged", "TextChangedI" }, {
-        buffer = float_buf,
-        callback = update_position,
+    require("ui.namu_picker").pick(rows(files, max_width), {
+        title = " " .. vim.fn.fnamemodify(vim.fn.getcwd(), ":~") .. " ",
+        title_prefix = "󰛢 ",
+        width = 40,
+        max_width = max_width,
+        initial_index = initial,
+        on_select = function(file) H.open(file, winr) end,
+        actions = {
+            remove = {
+                keys = { "<C-x>" },
+                desc = "Remove from goto list",
+                handler = function(file)
+                    H.sync(vim.tbl_filter(function(f) return f ~= file end, files))
+                    vim.schedule(M.menu)
+                    return true
+                end,
+            },
+        },
     })
-    update_position()
-
-    vim.api.nvim_create_autocmd({ "WinClosed", "WinLeave" }, {
-        group = vim.api.nvim_create_augroup("user.nav.goto.cursor", { clear = true }),
-        once = true,
-        callback = function()
-            vim.cmd("hi Cursor blend=0")
-        end,
-    })
-
-    vim.api.nvim_create_autocmd({ "BufWritePost" }, {
-        buffer = float_buf,
-        group = vim.api.nvim_create_augroup("user.goto.notif", { clear = true }),
-        callback = function()
-            state.should_refresh_cached_goto_list = true
-            changed()
-            vim.notify("saved!")
-        end,
-    })
-
-    vim.keymap.set("n", "<enter>", function()
-        local line = vim.api.nvim_get_current_line()
-        local file = parse_line(line)
-        H.open(file, winr)
-        if vim.api.nvim_buf_is_valid(float_buf) then
-            vim.api.nvim_buf_delete(float_buf, { force = true })
-        end
-    end, { buffer = float_buf })
-
-    vim.keymap.set("n", "q", function()
-        if vim.api.nvim_buf_is_valid(float_buf) then
-            vim.api.nvim_buf_delete(float_buf, { force = true })
-        end
-    end, { buffer = float_buf })
 end
 
 M.setup = function()
