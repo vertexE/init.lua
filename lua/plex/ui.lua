@@ -8,6 +8,9 @@ local truncate = require("ui.text").truncate
 local shells = { shell = true, sh = true, bash = true, zsh = true, fish = true, nu = true }
 local agents = { claude = true, codex = true, gemini = true, opencode = true, aider = true }
 
+local FOLDER_ICON = ""
+local WORKTREE_ICON = "󰙅" -- nf-md-file_tree: PlexTree worktree tabs
+
 local groups = {}
 -- Pulse group -> base colour: working orange, needs input hot pink. Done is solid purple.
 local pulse = { frame = 0, bg = 0, colors = {} }
@@ -30,6 +33,7 @@ function M.highlights()
         PlexWorking = hl("MiniIconsOrange").fg or 0xFFAF00,
         PlexNeedsInput = 0xFF4FA3, -- hot pink
     }
+    api.nvim_set_hl(0, "PlexWorktree", { link = "MiniIconsGreen", default = true })
     api.nvim_set_hl(0, "PlexDone", { fg = hl("MiniIconsPurple").fg or 0xB875FF })
     set_pulse()
 end
@@ -69,7 +73,11 @@ function M.rows(width)
     local rows, by_row = {}, {}
     for _, group in ipairs(groups) do
         -- Match section headers (" <icon>  <title>"): icon at col 1, name at col 4.
-        rows[#rows + 1] = { { "   ", "Comment" }, { truncate(group.directory, width - 4), "Comment" } }
+        local header = group.worktree and WORKTREE_ICON or FOLDER_ICON
+        rows[#rows + 1] = {
+            { " " .. header .. "  ", group.worktree and "PlexWorktree" or "Comment" },
+            { truncate(group.directory, width - 4), "Comment" },
+        }
         for _, pane in ipairs(group.tabs) do
             local icon, hl = process(pane)
             local tag = pane.tab_tag and truncate(" #" .. pane.tab_tag, math.floor(width / 3)) or ""
@@ -86,9 +94,9 @@ local function update(tabs)
     groups = {}
     local by_directory, active = {}, false
     for _, pane in ipairs(tabs) do
-        local key = pane.cwd or pane.directory
+        local key = pane.worktree and pane.worktree.path or pane.cwd or pane.directory
         if not by_directory[key] then
-            by_directory[key] = { directory = pane.directory, tabs = {} }
+            by_directory[key] = { directory = pane.directory, worktree = pane.worktree, tabs = {} }
             groups[#groups + 1] = by_directory[key]
         end
         table.insert(by_directory[key].tabs, pane)

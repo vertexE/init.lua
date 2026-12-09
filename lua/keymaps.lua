@@ -38,6 +38,7 @@ vim.keymap.set("n", "<C-t>", function()
 end, { desc = "Plex: switch tab" })
 
 vim.keymap.set("n", "<leader>am", require("plex").message, { desc = "Plex: send message" })
+vim.keymap.set("x", "<leader>ac", ":PlexTree<CR>", { desc = "Plex: fill selection in a worktree" })
 
 -- editing
 vim.keymap.set("n", "<Esc>", "<CMD>nohlsearch<CR>")

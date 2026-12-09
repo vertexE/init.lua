@@ -48,7 +48,7 @@ end
 function M.rows(width)
     local client = require("spotify")
     local state = client.get()
-    local label = " 󰓇 " .. (not state.logged_in and " - login" or state.error and " - error"
+    local label = " 󰓇  spotify" .. (not state.logged_in and " - login" or state.error and " - error"
         or not state.name and (state.is_playing and " - unavailable" or " - idle") or "")
     local rows = { { { label, "Title" } } }
     if state.error then

@@ -44,6 +44,15 @@ local input_messages = {
     auth = "needs authentication",
 }
 
+-- Zellij decodes OSC 7501 `msg` into detail.body; flatten it for one-line alerts.
+local function detail_text(value)
+    if type(value) ~= "string" then
+        return nil
+    end
+    local text = vim.trim((value:gsub("%c", " "):gsub("%s+", " ")))
+    return text ~= "" and text or nil
+end
+
 function M.from_pane(pane)
     local attention = pane.attention or {}
     local status = statuses[attention.status] or "idle"
@@ -54,6 +63,7 @@ function M.from_pane(pane)
         status = status,
         unread = unread,
         kind = kinds[detail.kind],
+        message = detail_text(detail.body) or detail_text(detail.title),
         indicator = status == "working" and "spinner"
             or status == "needs_input" and "orange"
             or (unread and unseen_indicators[status])
@@ -135,6 +145,9 @@ function M.start(strategy, opts)
                             message = input_messages[state.kind]
                                 or (pane.attention.source == "Bell" and "rang bell")
                                 or message
+                        end
+                        if state.message then
+                            message = message .. ": " .. state.message
                         end
                         local events = last_events[pane.pane_id] or {}
                         last_events[pane.pane_id] = events

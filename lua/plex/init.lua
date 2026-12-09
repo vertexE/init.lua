@@ -68,10 +68,7 @@ function M.message()
     end)
 end
 
-function M.tag_tab(tab)
-    if not tab then
-        return
-    end
+local function prompt_tag(tab)
     require("snacks").input({ prompt = "Tag", default = tab.tab_tag or "" }, function(value)
         if value == nil then
             return
@@ -86,6 +83,14 @@ function M.tag_tab(tab)
             end)
         end
     end)
+end
+
+--- Prompt for a tab's tag. Deferred so callers inside a picker can close it first.
+function M.tag_tab(tab)
+    if not tab then
+        return
+    end
+    vim.schedule(function() prompt_tag(tab) end)
 end
 
 function M.setup(opts)
@@ -104,6 +109,15 @@ function M.setup(opts)
             end
         end)
     end, {})
+    vim.api.nvim_create_user_command("PlexTag", function()
+        require("plex.picker").open({
+            title = " Plex Tag ",
+            on_select = M.tag_tab,
+        })
+    end, {})
+    vim.api.nvim_create_user_command("PlexTree", function(o)
+        require("plex.tree").run(0, o.line1, o.line2)
+    end, { range = true, desc = "Claude fills in the selection in a new worktree tab" })
     vim.api.nvim_create_autocmd("VimLeavePre", {
         group = vim.api.nvim_create_augroup("user.plex", { clear = true }),
         callback = attention.stop,

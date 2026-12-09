@@ -1,4 +1,5 @@
 local panes = require("plex.panes")
+local git_worktree = require("vcs.git_worktree")
 
 local M = {}
 
@@ -78,6 +79,20 @@ function M.new_tab(cwd, callback)
     end)
 end
 
+--- Open and focus a tab running `command` (argv list, no shell quoting).
+function M.new_command_tab(cwd, name, command, callback)
+    local args = { "new-tab", "--cwd", cwd, "--name", name, "--" }
+    action(vim.list_extend(args, command), function(_, err)
+        callback(err)
+    end)
+end
+
+function M.close_tab(tab_id, callback)
+    action({ "close-tab-by-id", tostring(tab_id) }, function(_, err)
+        callback(err)
+    end)
+end
+
 function M.set_tab_tag(tab_id, name, tag, callback)
     local title = panes.tagged_name(name, tag)
     action({ "rename-tab-by-id", "--", tostring(tab_id), title }, function(_, err)
@@ -141,8 +156,11 @@ function M.panes(callback)
                     local cwd = nonempty_string(pane.pane_cwd)
                     local raw_command = nonempty_string(pane.pane_command)
                     local executable = raw_command and raw_command:match("%S+")
-                    local directory = cwd and vim.fn.fnamemodify(cwd, ":t")
+                    local worktree = cwd and git_worktree.parse(cwd)
+                    local directory = worktree and (vim.fn.fnamemodify(worktree.root, ":t") .. "@" .. worktree.id)
+                        or cwd and vim.fn.fnamemodify(cwd, ":t")
                     records[#records + 1] = {
+                        worktree = worktree,
                         pane_id = pane.id,
                         tab_id = pane.tab_id,
                         tab_position = pane.tab_position,

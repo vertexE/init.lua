@@ -139,7 +139,11 @@ M.git_apply = function(patch, opts)
 end
 
 M.git_worktree_remove = function(path, opts)
-    return run({ "git", "worktree", "remove", path }, opts)
+    local cmd = { "git", "worktree", "remove", path }
+    if opts and opts.force then
+        table.insert(cmd, 4, "--force")
+    end
+    return run(cmd, opts)
 end
 
 return M

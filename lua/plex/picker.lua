@@ -83,14 +83,51 @@ local function highlight(buf, filtered)
     end
 end
 
-function M.open()
+-- Directory rows resolve to the first process shown beneath them.
+local function resolve(item)
+    if item and not item.value then
+        for i, shown in ipairs(visible) do
+            if shown == item then
+                return visible[i + 1] and visible[i + 1].value
+            end
+        end
+    end
+    return item and item.value
+end
+
+--- Worktree action: picker closes first, then `fn(worktree, tab_ids)` runs.
+local function worktree_action(all, fn)
+    return function(item)
+        local pane = resolve(item)
+        local wt = pane and pane.worktree
+        if not wt then
+            vim.notify("Not a PlexTree worktree", vim.log.levels.WARN, { title = "Plex" })
+            return false
+        end
+        local tab_ids = {}
+        for _, entry in ipairs(all) do
+            local value = entry.value
+            if value and value.worktree and value.worktree.path == wt.path then
+                tab_ids[#tab_ids + 1] = value.tab_id
+            end
+        end
+        vim.schedule(function() fn(wt, tab_ids) end)
+        return true
+    end
+end
+
+--- Open the picker. `opts.title` replaces the window title; `opts.on_select` receives
+--- the chosen tab instead of focusing it (e.g. tagging).
+function M.open(opts)
+    opts = opts or {}
+    local choose = opts.on_select or plex.open_tab
     local all = items()
     if #all == 0 then
         vim.notify("No Plex tabs", vim.log.levels.WARN, { title = "Plex" })
         return
     end
     require("namu.selecta.selecta").pick(all, {
-        title = " Plex ",
+        title = opts.title or " Plex ",
         display = { mode = "raw" },
         preserve_order = true,
         row_position = "top10",
@@ -112,22 +149,28 @@ function M.open()
                 keys = { "<C-e>" },
                 desc = "Tag Plex tab",
                 handler = function(item)
-                    if item and item.value then
-                        vim.schedule(function() plex.tag_tab(item.value) end)
-                    end
+                    plex.tag_tab(resolve(item))
                     return true
                 end,
             },
+            tree_apply = {
+                keys = { "<C-a>" },
+                desc = "Apply worktree changes (3-way)",
+                handler = worktree_action(all, function(wt) require("plex.tree").apply(wt) end),
+            },
+            tree_diff = {
+                keys = { "<C-d>" },
+                desc = "Diff Claude's commit against the working tree",
+                handler = worktree_action(all, function(wt) require("plex.tree").diff(wt) end),
+            },
+            tree_remove = {
+                keys = { "<C-x>" },
+                desc = "Close worktree tabs and remove it",
+                handler = worktree_action(all, function(wt, tab_ids) require("plex.tree").remove(wt, tab_ids) end),
+            },
         },
         on_select = function(item)
-            -- Directory rows open the first process shown beneath them.
-            for i, shown in ipairs(visible) do
-                if shown == item and not item.value then
-                    item = visible[i + 1]
-                    break
-                end
-            end
-            plex.open_tab(item and item.value)
+            choose(resolve(item))
         end,
     })
 end
