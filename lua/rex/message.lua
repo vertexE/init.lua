@@ -36,10 +36,10 @@ local function editor_context()
     return table.concat(context, "\n")
 end
 
-function M.open(tab, strategy)
+function M.open(tab)
     local context = editor_context()
     textarea.open({
-        prompt = "Send message to " .. tab.tab_name:gsub("%c", " "),
+        prompt = "Send message to " .. tab.window_label:gsub("%c", " "),
         height = 5,
         submit_on_enter = true,
     }, function(lines)
@@ -47,9 +47,9 @@ function M.open(tab, strategy)
         if vim.trim(message) == "" then
             return
         end
-        strategy.send_message(tab.pane_id, message .. "\n\n" .. context, function(err)
+        require("rex.cli").send_message(tab.block_id, message .. "\n\n" .. context, function(err)
             if err then
-                vim.notify(err.message, vim.log.levels.WARN, { title = "Plex" })
+                vim.notify(err.message, vim.log.levels.WARN, { title = "Rex" })
             end
         end)
     end)

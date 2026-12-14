@@ -1,5 +1,12 @@
 local M = {}
 
+--- Visual selection: the theme's accent mixed into its base. Hue (not just lightness) sets
+--- it apart; `amount` is tuned per theme for ~2:1 against base with text still >= 7:1.
+local function selection(colors, amount)
+    local hex = function(c) return tonumber(c:sub(2), 16) end
+    return string.format("#%06X", require("color").blend_int(hex(colors.green), hex(colors.base), amount))
+end
+
 local function apply(colors, syntax, diff, selection_bg, picker_selection_bg)
     local Color = require("color")
 
@@ -47,7 +54,7 @@ local function apply(colors, syntax, diff, selection_bg, picker_selection_bg)
             Cursor = { bg = colors.yellow, fg = colors.base },
             CursorLine = { bg = "NONE" },
             CursorLineNr = { fg = colors.text, bold = true },
-            Visual = { bg = selection_bg },
+            Visual = { bg = selection_bg, inherit = false }, -- rose-pine blends its Visual to 15%
             Pmenu = { bg = colors.base, fg = colors.text },
             PmenuSel = { bg = picker_selection_bg, fg = colors.yellow, bold = true },
             MenuNormal = { bg = colors.base, fg = colors.text },
@@ -414,7 +421,7 @@ local forest_canopy = function()
         comment = colors.overlay1,
     }
 
-    local selection_bg = colors.surface2
+    local selection_bg = selection(colors, 0.31)
     local picker_selection_bg = colors.surface1
     local diff = {
         add = "#D0F0A0",
@@ -541,7 +548,7 @@ local function gruvbox()
     apply(colors, syntax, diff, colors.surface2, colors.surface1)
 end
 
-local function accent_variant(colors, diff)
+local function accent_variant(colors, diff, selection_amount)
     local Color = require("color")
 
     -- Shared role mapping: green = main accent, yellow = functions, teal = strings,
@@ -562,7 +569,7 @@ local function accent_variant(colors, diff)
         comment = colors.overlay1,
     }
 
-    apply(colors, syntax, diff, colors.surface2, colors.surface1)
+    apply(colors, syntax, diff, selection(colors, selection_amount), colors.surface1)
 end
 
 -- Loud, neon, synthwave: hot pink on deep plum with icy teal strings.
@@ -605,7 +612,7 @@ local function hot_pink()
         delete = "#FF9A9A",
         delete_bg = "#4A1A24",
         delete_word_bg = "#7A2A38",
-    })
+    }, 0.43)
 end
 
 -- Calm, warm, classic terminal: amber on warm near-black with sage strings.
@@ -648,7 +655,7 @@ local function amber()
         delete = "#FFB0A0",
         delete_bg = "#4A2219",
         delete_word_bg = "#73362A",
-    })
+    }, 0.34)
 end
 
 -- Cool, soft, a bit playful: violet on ink purple with bright aqua strings.
@@ -691,7 +698,7 @@ local function violet()
         delete = "#FF9ABA",
         delete_bg = "#45182C",
         delete_word_bg = "#702845",
-    })
+    }, 0.40)
 end
 
 local variants = {

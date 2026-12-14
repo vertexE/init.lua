@@ -67,6 +67,6 @@ require("auto")
 require("ui.statusline").setup()
 require("ui.winbar").setup()
 
-require("plex").setup()
+require("rex").setup()
 
-require("plex.ui").setup()
+require("rex.ui").setup()

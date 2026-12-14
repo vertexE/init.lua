@@ -1,7 +1,7 @@
--- PlexTree: hand a visual selection to Claude in a throwaway worktree tab.
+-- RexTree: hand a visual selection to Claude in a throwaway worktree tab.
 local git_worktree = require("vcs.git_worktree")
 local skeleton = require("ui.skeleton")
-local zellij = require("plex.zellij")
+local cli = require("rex.cli")
 
 local M = {}
 -- Worktree id -> skeleton drawn over the selection until its work is applied or discarded.
@@ -17,7 +17,7 @@ local function clear(wt)
 end
 
 local function notify(message, level)
-    vim.notify(message, level or vim.log.levels.INFO, { title = "PlexTree" })
+    vim.notify(message, level or vim.log.levels.INFO, { title = "RexTree" })
 end
 
 local RULES = [[
@@ -51,7 +51,7 @@ end
 function M.run(bufnr, line1, line2)
     local file = vim.api.nvim_buf_get_name(bufnr)
     if vim.bo[bufnr].buftype ~= "" or file == "" then
-        notify("PlexTree needs a file buffer", vim.log.levels.WARN)
+        notify("RexTree needs a file buffer", vim.log.levels.WARN)
         return
     end
     local wt, err = git_worktree.create()
@@ -65,7 +65,7 @@ function M.run(bufnr, line1, line2)
     local prompt = M.prompt(relpath, line1, line2, vim.bo[bufnr].filetype, lines)
     local name = ("tree:%s@%s"):format(vim.fn.fnamemodify(relpath, ":t"), wt.id)
     skeletons[wt.id] = skeleton.start(bufnr, { line1, line2 }, { label = wt.id })
-    zellij.new_command_tab(wt.path, name, { "claude", prompt }, function(tab_err)
+    cli.window_new(wt.path, name, { "claude", prompt }, function(_, tab_err)
         if tab_err then
             clear(wt)
             notify(tab_err.message, vim.log.levels.ERROR)
@@ -113,12 +113,11 @@ function M.skeleton(wt)
     return skeletons[wt.id]
 end
 
---- Close the worktree's tabs, then remove it.
-function M.remove(wt, tab_ids)
+--- Close the worktree's windows, then remove it.
+function M.remove(wt, window_ids)
     if vim.fn.confirm(("Remove worktree %s? Unapplied changes are lost."):format(wt.id), "&Yes\n&No", 2) ~= 1 then
         return
     end
-    local pending = #tab_ids
     local function finish()
         local ok, err = git_worktree.remove(wt)
         if ok then
@@ -126,20 +125,15 @@ function M.remove(wt, tab_ids)
         end
         notify(ok and ("Removed worktree " .. wt.id) or vim.trim(err or ""), ok and vim.log.levels.INFO or vim.log.levels.ERROR)
     end
-    if pending == 0 then
+    if #window_ids == 0 then
         return finish()
     end
-    for _, id in ipairs(tab_ids) do
-        zellij.close_tab(id, function(err)
-            if err then
-                notify(err.message, vim.log.levels.WARN)
-            end
-            pending = pending - 1
-            if pending == 0 then
-                finish()
-            end
-        end)
-    end
+    cli.window_close(window_ids, function(err)
+        if err then
+            notify(err.message, vim.log.levels.WARN)
+        end
+        finish()
+    end)
 end
 
 return M

@@ -32,13 +32,9 @@ vim.keymap.set({ "n" }, "<C-,>", "<C-w>5<")
 vim.keymap.set({ "n" }, "<C-.>", "<C-w>5>")
 vim.keymap.set({ "n" }, "<C-s>", "<C-w>-")
 
--- Plex
-vim.keymap.set("n", "<C-t>", function()
-    require("plex.picker").open()
-end, { desc = "Plex: switch tab" })
-
-vim.keymap.set("n", "<leader>am", require("plex").message, { desc = "Plex: send message" })
-vim.keymap.set("x", "<leader>ac", ":PlexTree<CR>", { desc = "Plex: fill selection in a worktree" })
+-- Rex (tab switching lives in Rex itself)
+vim.keymap.set("n", "<leader>am", require("rex").message, { desc = "Rex: send message" })
+vim.keymap.set("x", "<leader>ac", ":RexTree<CR>", { desc = "Rex: fill selection in a worktree" })
 
 -- editing
 vim.keymap.set("n", "<Esc>", "<CMD>nohlsearch<CR>")

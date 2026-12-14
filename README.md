@@ -92,41 +92,19 @@ vertexE/multibuffer.nvim
 vertexE/hacked.nvim
 ```
 
-## Plex
+## Rex
 
-`<C-t>` shows Plex terminals in the status split and starts the dedicated session
-if needed. Each row shows its global Normal-mode shortcut, starting with
-`<localleader>j` (`,j` by default). Shortcuts stay active when the split closes.
+Runs inside a [Rex](https://www.superlogical.com/rex) terminal (`$REX_BLOCK` set);
+otherwise inert. Tab switching and agent alerts are Rex's own.
 
-`<leader>am` prompts for a terminal shortcut and sends a message with editor
-context. `:PlexNew` prompts for a directory, prefilled with current directory,
-and opens a tab in the session. Popup-local `,t` edits selected process tag.
-Zellij is the default. To use tmux, change the setup call in `init.lua`.
-
-```lua
-require("plex").setup({ strategy = "tmux" })
-```
-
-### Zellij
-
-Delete the dedicated session with `zellij delete-session nvim-mux --force`
-
-No pinned commit required. Zellij must support `list-panes --all --json` and pane targeting used by Plex.
-
-Native attention data drives notifications when available. Without native attention,
-Codex/Claude CLI panes notify once their viewport dump stays unchanged for at least
-2 seconds. New output resets idle detection. Fallback requires `dump-screen --pane-id`;
-unchanged output is a readiness heuristic, including during silent work.
-
-### tmux
-
-Plex uses the `nvim-mux` session on a dedicated `nvim-mux` socket. Attach with
-`tmux -L nvim-mux attach -t nvim-mux`.
-
-Plex reads OSC 7501 reports from tmux control mode, including reports from
-background windows. Codex CLI 0.167.0 and tmux 3.8 were tested together.
-Panes that emit no OSC 7501 reports show no agent status. Claude Code's
-status emission depends on terminal support for its OSC 7501 probe.
+- The status split's `rex` section lists this session's other tabs, grouped by
+  directory. It follows `rex events` (program status, foreground process, layout),
+  so working agents pulse orange, blocked/failed pulse pink, done is purple.
+- `<leader>am` picks a tab and sends a message with editor context.
+- `<leader>ac` / `:RexTree` (visual) creates a worktree from HEAD + staged changes
+  and opens a Rex tab running Claude on the selection.
+- `:RexTreeApply`, `:RexTreeDiff`, `:RexTreeRemove [id]` act on an open
+  worktree tab (prompting when there are several).
 
 ## Spotify
 

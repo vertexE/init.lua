@@ -56,8 +56,15 @@ local function cell_size()
     return 10, 20
 end
 
+-- Terminals built on Ghostty's renderer, which supports Kitty graphics with Unicode placeholders.
+local function ghostty_based()
+    return vim.env.TERM_PROGRAM == "ghostty" or vim.env.TERM == "xterm-ghostty"
+        -- Rex embeds libghostty but reports its own TERM_PROGRAM and a generic TERM.
+        or vim.env.TERM_PROGRAM == "rex" or vim.env.REX_BLOCK ~= nil
+end
+
 function M.enabled()
-    return (vim.env.TERM_PROGRAM == "ghostty" or vim.env.TERM == "xterm-ghostty")
+    return ghostty_based()
         and not (vim.env.TMUX or vim.env.ZELLIJ or vim.env.ZELLIJ_SESSION_NAME or vim.env.STY)
         and vim.o.termguicolors
         and vim.api.nvim_ui_send

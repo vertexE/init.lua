@@ -57,14 +57,14 @@ local function draw()
     end
     local git_end = #lines
     table.insert(lines, {})
-    table.insert(lines, { { "   plex", "Title" } })
-    local plex_start = #lines
-    local plex_rows = require("plex.ui").rows(CONTENT_WIDTH)
-    if #plex_rows == 0 then
-        table.insert(lines, { { "    No Plex tabs", "Comment" } })
+    table.insert(lines, { { "   rex", "Title" } })
+    local rex_start = #lines
+    local rex_rows = require("rex.ui").rows(CONTENT_WIDTH)
+    if #rex_rows == 0 then
+        table.insert(lines, { { "    No Rex tabs", "Comment" } })
     end
-    vim.list_extend(lines, plex_rows)
-    local plex_end = #lines
+    vim.list_extend(lines, rex_rows)
+    local rex_end = #lines
     table.insert(lines, {})
     local spotify_start = #lines + 1
     local spotify_rows, progress_row = require("spotify.ui").rows(CONTENT_WIDTH)
@@ -95,7 +95,7 @@ local function draw()
     end
     group(1, 1)
     table.insert(grouped, {})
-    group(plex_start, plex_end, true)
+    group(rex_start, rex_end, true)
     table.insert(grouped, {})
     state.spotify_row = #grouped + 1
     state.spotify_progress = progress_row
@@ -220,7 +220,7 @@ M.toggle_split = function()
     api.nvim_create_autocmd("User", { group = group, pattern = { "GotoChanged", "StatusRedraw" }, callback = draw })
     api.nvim_create_autocmd("User", { group = group, pattern = "SpotifyChanged", callback = draw })
     api.nvim_create_autocmd("User", { group = group, pattern = "SpotifyProgress", callback = draw_progress })
-    api.nvim_create_autocmd("User", { group = group, pattern = "PlexChanged", callback = draw })
+    api.nvim_create_autocmd("User", { group = group, pattern = "RexChanged", callback = draw })
     api.nvim_create_autocmd("ColorScheme", { group = group, callback = function()
         require("spotify.ui").highlights()
         draw()

@@ -7,11 +7,16 @@ local textarea = require("ui.textarea")
 local ns = vim.api.nvim_create_namespace("user.editor.comments")
 local draft_ns = vim.api.nvim_create_namespace("user.editor.comments.draft")
 local preview_ns = vim.api.nvim_create_namespace("user.editor.comments.preview")
+
 local comments_by_bufnr = {}
-local function virtual_lines(lines, bufnr, row)
-    local indent = string.rep(" ", vim.api.nvim_buf_call(bufnr, function()
-        return vim.fn.indent(row + 1)
-    end))
+
+local function virtual_lines(lines, bufnr, row, last)
+    local indent = string.rep(
+        " ",
+        vim.api.nvim_buf_call(bufnr, function()
+            return vim.fn.indent(row + 1)
+        end)
+    )
     local wrapped = {}
     local width = 0
     for _, line in ipairs(lines) do
@@ -30,18 +35,30 @@ local function virtual_lines(lines, bufnr, row)
         width = math.max(width, vim.fn.strdisplaywidth(current))
     end
 
-    local icon = "󰄼 "
-    local icon_width = vim.fn.strdisplaywidth(icon)
-    local result = { { { indent .. "╭" .. string.rep("─", width + icon_width + 2) .. "╮", "FloatBorder" } } }
-    for index, line in ipairs(wrapped) do
+    last = last or row
+    local icon = row == last and string.format(" · line %d ", row + 1)
+        or string.format(" · lines %d-%d ", row + 1, last + 1)
+    local icon_width = vim.fn.strdisplaywidth(icon) + 2
+    -- Content sits below the header, indented to line up with the icon.
+    local pad = ""
+    local inner = math.max(icon_width, #pad + width)
+    local result = {
+        { { indent .. "╭" .. string.rep("─", inner + 2) .. "╮", "FloatBorder" } },
+        {
+            { indent .. "│ ", "FloatBorder" },
+            { " ", "Title" },
+            { icon .. string.rep(" ", inner - icon_width), "Comment" },
+            { " │", "FloatBorder" },
+        },
+    }
+    for _, line in ipairs(wrapped) do
         table.insert(result, {
             { indent .. "│ ", "FloatBorder" },
-            { index == 1 and icon or string.rep(" ", icon_width), "Comment" },
-            { line .. string.rep(" ", width - vim.fn.strdisplaywidth(line)), "Comment" },
+            { pad .. line .. string.rep(" ", inner - #pad - vim.fn.strdisplaywidth(line)), "Normal" },
             { " │", "FloatBorder" },
         })
     end
-    table.insert(result, { { indent .. "╰" .. string.rep("─", width + icon_width + 2) .. "╯", "FloatBorder" } })
+    table.insert(result, { { indent .. "╰" .. string.rep("─", inner + 2) .. "╯", "FloatBorder" } })
     return result
 end
 
@@ -164,7 +181,7 @@ M.add = function()
             id = existing and existing.id or nil,
             end_row = end_row + 1,
             end_col = 0,
-            virt_lines = virtual_lines(lines, bufnr, start_row),
+            virt_lines = virtual_lines(lines, bufnr, start_row, end_row),
             -- Virtual lines above the first buffer line are outside the viewport.
             virt_lines_above = start_row > 0,
         })
@@ -280,7 +297,7 @@ M.pick = function()
 
             fill_preview(ctx.buf, item.buf, first, last)
             vim.api.nvim_buf_set_extmark(ctx.buf, preview_ns, first, 0, {
-                virt_lines = virtual_lines(item.comment.lines, item.buf, first),
+                virt_lines = virtual_lines(item.comment.lines, item.buf, first, last),
             })
             ctx.preview:set_title(item.location)
             local context = math.min(M.context_lines, math.max(0, vim.api.nvim_win_get_height(ctx.win) - 2))
