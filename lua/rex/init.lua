@@ -21,21 +21,32 @@ function M.subscribe_tabs(callback)
     end)
 end
 
+--- Pick an agent tab and send it every code comment.
 function M.message()
     if #tabs == 0 then
         warn("No Rex tabs available")
         return
     end
-    vim.ui.select(tabs, {
-        prompt = "Send message to",
-        format_item = function(tab)
-            return ("%s · %s · %s"):format(tab.directory, tab.window_label, tab.command)
+    if select(2, require("editor.comments").format()) == 0 then
+        warn("No code comments to send")
+        return
+    end
+    local max_width = math.floor(0.7 * vim.o.columns)
+    local items = vim.tbl_map(function(tab)
+        local label = tab.window_label:gsub("%c", " ")
+        local row = { { label }, { "  " .. tab.command, "Comment" }, { "  " .. vim.fn.fnamemodify(tab.directory, ":~"), "Comment" } }
+        return { row = row, value = tab, search = label .. " " .. tab.command .. " " .. tab.directory }
+    end, tabs)
+    require("ui.namu_picker").pick(items, {
+        title = " Send comments to ",
+        width = 40,
+        max_width = max_width,
+        on_select = function(tab)
+            if tab then
+                require("rex.message").send(tab)
+            end
         end,
-    }, function(tab)
-        if tab then
-            require("rex.message").open(tab)
-        end
-    end)
+    })
 end
 
 --- RexTree worktrees with open tabs: { [path] = { worktree, window_ids } }, in tab order.

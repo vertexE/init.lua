@@ -5,7 +5,7 @@ local api = vim.api
 local blend = require("color").blend_int
 
 local ns = api.nvim_create_namespace("user.skeleton")
-local LEFT, RIGHT = "", "" -- same rounded caps as the statusline segments
+local LEFT, RIGHT = "\u{e0b6}", "\u{e0b4}" -- same rounded caps as the statusline segments
 local ICON = "󰛄" -- nf-md-asterisk
 local INTERVAL = 50
 local PERIOD = 40 -- frames per fade cycle: two seconds at 50 ms

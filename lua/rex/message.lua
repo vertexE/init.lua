@@ -1,4 +1,3 @@
-local textarea = require("ui.textarea")
 local api = vim.api
 
 local M = {}
@@ -36,22 +35,21 @@ local function editor_context()
     return table.concat(context, "\n")
 end
 
-function M.open(tab)
-    local context = editor_context()
-    textarea.open({
-        prompt = "Send message to " .. tab.window_label:gsub("%c", " "),
-        height = 5,
-        submit_on_enter = true,
-    }, function(lines)
-        local message = table.concat(lines, "\n")
-        if vim.trim(message) == "" then
+--- Send every code comment to the tab's agent, then clear them.
+function M.send(tab)
+    local comments = require("editor.comments")
+    local text, count = comments.format()
+    if count == 0 then
+        vim.notify("No code comments to send", vim.log.levels.WARN, { title = "Rex" })
+        return
+    end
+    require("rex.cli").send_message(tab.block_id, text .. "\n\n" .. editor_context(), function(err)
+        if err then
+            vim.notify(err.message, vim.log.levels.WARN, { title = "Rex" })
             return
         end
-        require("rex.cli").send_message(tab.block_id, message .. "\n\n" .. context, function(err)
-            if err then
-                vim.notify(err.message, vim.log.levels.WARN, { title = "Rex" })
-            end
-        end)
+        comments.clear()
+        vim.notify(("Sent %d comments to %s"):format(count, tab.window_label), vim.log.levels.INFO, { title = "Rex" })
     end)
 end
 

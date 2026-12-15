@@ -1,13 +1,13 @@
 local status = require("ui.status")
 
 local project_roots = {
-    -- "~/code",
+    "~/gameDev",
 }
 
 local project_picker = {
     title = "Project Picker",
     format = "text",
-    layout = { preview = false },
+    layout = { hidden = { "preview" } },
     show_empty = true,
     finder = function()
         local items = {}
@@ -86,6 +86,26 @@ local M = {
                 ui_select = true,
                 sources = { project_picker = project_picker },
                 ignore = { "node_modules" },
+                -- override the builtin vscode preset so every picker using it gets a rounded outer border
+                layouts = {
+                    vscode = {
+                        hidden = { "preview" },
+                        layout = {
+                            backdrop = false,
+                            row = 1,
+                            width = 0.4,
+                            min_width = 80,
+                            height = 0.4,
+                            border = "rounded",
+                            box = "vertical",
+                            title = "{title} {live} {flags}",
+                            title_pos = "center",
+                            { win = "input", height = 1, border = "bottom" },
+                            { win = "list", border = "none" },
+                            { win = "preview", title = "{preview}", border = "top" },
+                        },
+                    },
+                },
                 win = {
                     input = {
                         keys = {
@@ -130,7 +150,7 @@ local M = {
         })
 
         vim.keymap.set("n", "<leader>ff", function()
-            snacks.picker.files({ layout = { preset = "vscode" } })
+            snacks.picker.files({ layout = { hidden = { "preview" } } })
         end)
 
         vim.keymap.set("n", "<leader>fp", function()
@@ -138,11 +158,11 @@ local M = {
         end, { desc = "snacks: project picker" })
 
         vim.keymap.set("n", "<leader>fe", function()
-            snacks.picker.diagnostics()
+            snacks.picker.diagnostics({ layout = { preset = "vscode" } })
         end)
 
         vim.keymap.set("n", "<leader>fg", function()
-            snacks.picker.grep()
+            snacks.picker.grep({ layout = { hidden = { "preview" } } })
         end)
 
         vim.keymap.set("n", "<leader>fs", function()

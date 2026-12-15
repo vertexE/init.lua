@@ -33,7 +33,7 @@ vim.keymap.set({ "n" }, "<C-.>", "<C-w>5>")
 vim.keymap.set({ "n" }, "<C-s>", "<C-w>-")
 
 -- Rex (tab switching lives in Rex itself)
-vim.keymap.set("n", "<leader>am", require("rex").message, { desc = "Rex: send message" })
+vim.keymap.set("n", "<leader>am", require("rex").message, { desc = "Rex: send comments to agent" })
 vim.keymap.set("x", "<leader>ac", ":RexTree<CR>", { desc = "Rex: fill selection in a worktree" })
 
 -- editing

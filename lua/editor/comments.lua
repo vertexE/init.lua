@@ -1,5 +1,6 @@
 local M = {
     context_lines = 3,
+    icon = "",
 }
 
 local textarea = require("ui.textarea")
@@ -9,6 +10,10 @@ local draft_ns = vim.api.nvim_create_namespace("user.editor.comments.draft")
 local preview_ns = vim.api.nvim_create_namespace("user.editor.comments.preview")
 
 local comments_by_bufnr = {}
+
+local function changed()
+    vim.api.nvim_exec_autocmds("User", { pattern = "CommentsChanged" })
+end
 
 local function virtual_lines(lines, bufnr, row, last)
     local indent = string.rep(
@@ -46,7 +51,7 @@ local function virtual_lines(lines, bufnr, row, last)
         { { indent .. "╭" .. string.rep("─", inner + 2) .. "╮", "FloatBorder" } },
         {
             { indent .. "│ ", "FloatBorder" },
-            { " ", "Title" },
+            { M.icon .. " ", "Title" },
             { icon .. string.rep(" ", inner - icon_width), "Comment" },
             { " │", "FloatBorder" },
         },
@@ -190,6 +195,7 @@ M.add = function()
         else
             comments_by_bufnr[bufnr] = comments_by_bufnr[bufnr] or {}
             table.insert(comments_by_bufnr[bufnr], { id = id, lines = lines })
+            changed()
         end
     end)
 
@@ -217,6 +223,7 @@ M.clear = function()
         end
     end
     comments_by_bufnr = {}
+    changed()
 end
 
 local function comment_items()
@@ -258,7 +265,14 @@ local function comment_items()
     return items
 end
 
-M.copy_to_clipboard = function()
+M.count = function()
+    return #comment_items()
+end
+
+--- All comments as text (location line, then comment lines), and how many there are.
+--- @return string text
+--- @return integer count
+M.format = function()
     local items = comment_items()
     local output = {}
     for _, item in ipairs(items) do
@@ -270,9 +284,13 @@ M.copy_to_clipboard = function()
     if #output > 0 then
         table.remove(output)
     end
+    return table.concat(output, "\n"), #items
+end
 
-    vim.fn.setreg("+", table.concat(output, "\n"))
-    vim.notify(string.format("copied %d comments", #items), vim.log.levels.INFO)
+M.copy_to_clipboard = function()
+    local text, count = M.format()
+    vim.fn.setreg("+", text)
+    vim.notify(string.format("copied %d comments", count), vim.log.levels.INFO)
 end
 
 M.pick = function()

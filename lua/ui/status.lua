@@ -57,7 +57,16 @@ local function draw()
     end
     local git_end = #lines
     table.insert(lines, {})
-    table.insert(lines, { { "   rex", "Title" } })
+    local rex_title = { { "   rex", "Title" } }
+    local comment_count = require("editor.comments").count()
+    if comment_count > 0 then
+        vim.list_extend(rex_title, {
+            { " · ", "Comment" },
+            { comment_count .. "  ", "Comment" },
+            { require("editor.comments").icon, "Title" },
+        })
+    end
+    table.insert(lines, rex_title)
     local rex_start = #lines
     local rex_rows = require("rex.ui").rows(CONTENT_WIDTH)
     if #rex_rows == 0 then
@@ -217,7 +226,7 @@ M.toggle_split = function()
         end,
     })
     api.nvim_create_autocmd("User", { group = group, pattern = "GitStatusChanged", callback = request_refresh })
-    api.nvim_create_autocmd("User", { group = group, pattern = { "GotoChanged", "StatusRedraw" }, callback = draw })
+    api.nvim_create_autocmd("User", { group = group, pattern = { "GotoChanged", "StatusRedraw", "CommentsChanged" }, callback = draw })
     api.nvim_create_autocmd("User", { group = group, pattern = "SpotifyChanged", callback = draw })
     api.nvim_create_autocmd("User", { group = group, pattern = "SpotifyProgress", callback = draw_progress })
     api.nvim_create_autocmd("User", { group = group, pattern = "RexChanged", callback = draw })
