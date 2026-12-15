@@ -1,18 +1,48 @@
 -- RexTree: hand a visual selection to Claude in a throwaway worktree tab.
 local git_worktree = require("vcs.git_worktree")
-local skeleton = require("ui.skeleton")
+local agent_line = require("rex.agent_line")
 local cli = require("rex.cli")
+local state = require("rex.state")
 
 local M = {}
--- Worktree id -> skeleton drawn over the selection until its work is applied or discarded.
---- @type table<string, ui.Skeleton>
-local skeletons = {}
+-- Worktree id -> status line above the selection until its work is applied or discarded.
+--- @type table<string, { line: rex.AgentLine, window_id?: string, seen?: boolean, started?: boolean }>
+local agents = {}
+local subscribed = false
 
 local function clear(wt)
-    local s = skeletons[wt.id]
-    if s then
-        s.stop()
-        skeletons[wt.id] = nil
+    local agent = agents[wt.id]
+    if agent then
+        agent.line.stop()
+        agents[wt.id] = nil
+    end
+end
+
+local statuses = { working = "working", blocked = "needs input", error = "needs input", done = "completed" }
+
+--- Follow each agent's Rex tab; closing the tab drops its line.
+local function sync(tabs)
+    local by_window = {}
+    for _, tab in ipairs(tabs) do
+        by_window[tab.window_id] = tab
+    end
+    for id, agent in pairs(agents) do
+        local tab = agent.window_id and by_window[agent.window_id]
+        if tab then
+            agent.seen = true
+            local status = statuses[tab.status]
+            -- Idle means still starting up until the agent has reported work, finished after.
+            if status then
+                agent.started = true
+            elseif agent.started and agent.line.status == "working" then
+                status = "completed"
+            end
+            if status then
+                agent.line.set_status(status)
+            end
+        elseif agent.seen then
+            clear({ id = id })
+        end
     end
 end
 
@@ -64,24 +94,32 @@ function M.run(bufnr, line1, line2)
     local lines = vim.api.nvim_buf_get_lines(bufnr, line1 - 1, line2, false)
     local prompt = M.prompt(relpath, line1, line2, vim.bo[bufnr].filetype, lines)
     local name = ("tree:%s@%s"):format(vim.fn.fnamemodify(relpath, ":t"), wt.id)
-    skeletons[wt.id] = skeleton.start(bufnr, { line1, line2 }, { label = wt.id })
-    cli.window_new(wt.path, name, { "claude", prompt }, function(_, tab_err)
+    local agent = { line = agent_line.start(bufnr, { line1, line2 }) }
+    agents[wt.id] = agent
+    if not subscribed then
+        subscribed = true
+        state.subscribe(sync)
+    end
+    cli.window_new(wt.path, name, { "claude", prompt }, function(window, tab_err)
         if tab_err then
             clear(wt)
             notify(tab_err.message, vim.log.levels.ERROR)
+            return
         end
+        agent.window_id = window.window_id
+        sync(state.tabs())
     end)
 end
 
 --- Patch the worktree's changes onto the main repo (3-way merge).
 function M.apply(wt)
-    -- Nothing to apply yet: keep the skeleton up while Claude is still working.
+    -- Nothing to apply yet: keep the line up while Claude is still working.
     local head, err = git_worktree.commit(wt)
     if not head then
         notify(err, vim.log.levels.WARN)
         return
     end
-    -- Clear before the reload, even on conflicts, so the markers aren't hidden under pills.
+    -- Clear before the reload, even on conflicts, so the line doesn't outlive the selection.
     clear(wt)
     local ok, message = git_worktree.apply(wt)
     notify(message, ok and vim.log.levels.INFO or vim.log.levels.ERROR)
@@ -107,10 +145,10 @@ function M.diff(wt)
     require("gitsigns").diff(sha)
 end
 
---- Skeleton for a worktree's selection, if one is drawn.
---- @return ui.Skeleton|nil
-function M.skeleton(wt)
-    return skeletons[wt.id]
+--- Status line above a worktree's selection, if one is drawn.
+--- @return rex.AgentLine|nil
+function M.line(wt)
+    return agents[wt.id] and agents[wt.id].line
 end
 
 --- Close the worktree's windows, then remove it.
