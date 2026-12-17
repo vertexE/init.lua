@@ -1,27 +1,27 @@
 -- One virtual line above code handed to an agent: "<asterisk> claude · L12-18 · working".
--- The icon uses the status split's groups, which rex.ui pulses while a tab is busy or blocked.
+-- The icon uses the status split's groups, which zellij.ui pulses while a tab is busy or blocked.
 local M = {}
 local api = vim.api
 
-local ns = api.nvim_create_namespace("user.rex.agent_line")
+local ns = api.nvim_create_namespace("user.zellij.agent_line")
 local ICON = "󰛄" -- nf-md-asterisk
 
---- @alias rex.AgentStatus "working"|"needs input"|"completed"
-local groups = { working = "RexWorking", ["needs input"] = "RexNeedsInput", completed = "RexDone" }
+--- @alias zellij.AgentStatus "working"|"needs input"|"completed"
+local groups = { working = "ZellijWorking", ["needs input"] = "ZellijNeedsInput", completed = "ZellijDone" }
 
---- @class rex.AgentLine
---- @field status rex.AgentStatus
---- @field set_status fun(status: rex.AgentStatus)
+--- @class zellij.AgentLine
+--- @field status zellij.AgentStatus
+--- @field set_status fun(status: zellij.AgentStatus)
 --- @field stop fun() remove the line (idempotent)
 --- @field active fun(): boolean
 
 --- Draw the line above `range[1]..range[2]` (1-based, inclusive); the range follows edits.
 --- @param bufnr integer 0 for current
 --- @param range { [1]: integer, [2]: integer }
---- @return rex.AgentLine
+--- @return zellij.AgentLine
 function M.start(bufnr, range)
     bufnr = bufnr == 0 and api.nvim_get_current_buf() or bufnr
-    --- @type rex.AgentLine
+    --- @type zellij.AgentLine
     local line = { status = "working" }
     local id, autocmd
 

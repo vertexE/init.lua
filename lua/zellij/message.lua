@@ -35,21 +35,18 @@ local function editor_context()
     return table.concat(context, "\n")
 end
 
---- Send every code comment to the tab's agent, then clear them.
-function M.send(tab)
+--- Send every code comment to an agent's pane, then clear them.
+--- @param pane { id: integer, name: string }
+function M.send(pane)
     local comments = require("editor.comments")
     local text, count = comments.format()
-    if count == 0 then
-        vim.notify("No code comments to send", vim.log.levels.WARN, { title = "Rex" })
-        return
-    end
-    require("rex.cli").send_message(tab.block_id, text .. "\n\n" .. editor_context(), function(err)
+    require("zellij.cli").send_message(pane.id, text .. "\n\n" .. editor_context(), function(_, err)
         if err then
-            vim.notify(err.message, vim.log.levels.WARN, { title = "Rex" })
+            vim.notify(err, vim.log.levels.WARN, { title = "Zellij" })
             return
         end
         comments.clear()
-        vim.notify(("Sent %d comments to %s"):format(count, tab.window_label), vim.log.levels.INFO, { title = "Rex" })
+        vim.notify(("Sent %d comments to %s"):format(count, pane.name), vim.log.levels.INFO, { title = "Zellij" })
     end)
 end
 

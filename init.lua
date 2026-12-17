@@ -67,6 +67,4 @@ require("auto")
 require("ui.statusline").setup()
 require("ui.winbar").setup()
 
-require("rex").setup()
-
-require("rex.ui").setup()
+require("zellij").setup()

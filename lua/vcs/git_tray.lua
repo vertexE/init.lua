@@ -3,11 +3,11 @@ local M = {}
 local api = vim.api
 local floats = require("ui.floats")
 local confirm = require("ui.confirm")
-local extmarks = require("ui.extmarks")
+local truncate = require("ui.text").truncate
 local parse_status = require("vcs.git_parse").parse_git_status
-local namespace = api.nvim_create_namespace("user.git.tray")
 local pending = {}
 local tray
+local MIN_WIDTH = 40
 
 local function notify(message, level)
     vim.notify(vim.trim(message), level, { title = "Git status" })
@@ -29,33 +29,16 @@ local function git(root, args, callback, stdin)
 end
 
 local function active(view)
-    return view == tray and api.nvim_win_is_valid(view.win) and api.nvim_win_get_buf(view.win) == view.buf
+    return view == tray and view.picker.active()
 end
 
-local function hide_tray_cursor(buf)
-    api.nvim_set_hl(0, "GitTrayHiddenCursor", { blend = 100, nocombine = true })
-    local saved_cursor
-    local function hide()
-        if saved_cursor == nil then
-            saved_cursor = vim.o.guicursor
-            local prefix = saved_cursor == "" and "" or saved_cursor .. ","
-            vim.o.guicursor = prefix .. "n-v-ve:GitTrayHiddenCursor"
-        end
-    end
-    local function restore()
-        if saved_cursor ~= nil then
-            vim.o.guicursor = saved_cursor
-            saved_cursor = nil
-        end
-    end
-    api.nvim_create_autocmd({ "WinEnter", "BufEnter" }, { buffer = buf, callback = hide })
-    api.nvim_create_autocmd({ "WinLeave", "BufLeave", "BufWipeout" }, { buffer = buf, callback = restore })
-    hide()
+--- Widest a row may get before its directory is cut; the menu otherwise fits its longest row.
+local function max_width()
+    return math.max(MIN_WIDTH, vim.o.columns - 12)
 end
 
-local function render(view, status)
-    local cursor = api.nvim_win_get_cursor(view.win)[1]
-    local selected = view.rows[cursor]
+--- @return NamuPickerItem[] items, string title
+local function rows(view, status)
     local ahead, behind = (status.ab or ""):match("^%+(%d+) %-(%d+)$")
     local summary = (ahead and ("↑ " .. ahead .. " push  ↓ " .. behind .. " pull"))
         or (status.upstream and "Upstream unavailable")
@@ -81,34 +64,31 @@ local function render(view, status)
     local paths = vim.tbl_keys(files)
     table.sort(paths)
     local icons = require("mini.icons")
-    local lines = { { { heading, "Title" } } }
-    local rows = {}
+    local width = max_width()
+    local items = {}
     for _, path in ipairs(paths) do
         local file = files[path]
         local dir, name = path:match("^(.*/)([^/]+/?)$")
         local icon, hl = icons.get(path:sub(-1) == "/" and "directory" or "file", path)
-        table.insert(lines, {
+        local label = vim.fn.strtrans(name or path)
+        -- Marks, icon and the gaps around them.
+        local room = width - vim.fn.strdisplaywidth(label .. icon) - 7
+        table.insert(items, { value = path, search = vim.fn.strtrans(path), row = {
             { file.index, file.index == "." and "Comment" or "DiffAdd" },
             { file.worktree, file.worktree == "." and "Comment" or "DiffChange" },
             { "  " .. icon .. " ", hl },
-            { vim.fn.strtrans(name or path) },
-            { dir and ("  " .. vim.fn.strtrans(dir)) or "", "Comment" },
-        })
-        rows[#lines] = path
-        if selected == path then
-            cursor = #lines
-        end
+            { label },
+            { dir and ("  " .. truncate(dir, math.max(1, room))) or "", "Comment" },
+        } })
     end
-    if #lines == 1 then
-        table.insert(lines, { { status.message or "No changes", "Comment" } })
+    if #items == 0 then
+        items[1] = { row = { { status.message or "No changes", "Comment" } } }
     end
+    return items, " " .. truncate(heading, width - 2) .. " "
+end
 
-    vim.bo[view.buf].modifiable = true
-    api.nvim_buf_clear_namespace(view.buf, namespace, 0, -1)
-    extmarks.write_vlines_as_content(view.buf, namespace, lines)
-    vim.bo[view.buf].modifiable = false
-    view.rows = rows
-    api.nvim_win_set_cursor(view.win, { math.max(2, math.min(cursor, #lines)), 0 })
+local function render(view, status)
+    view.picker.set(rows(view, status))
 end
 
 local function read_status(root, callback)
@@ -239,31 +219,21 @@ local function expected_files(status, paths, stage)
     return expected, touched
 end
 
-local function toggle(view)
+--- @param selected string[] selected row paths
+local function toggle(view, selected)
     if not view.status or view.reading or pending[view.root] then
         return
     end
-    local first = api.nvim_win_get_cursor(view.win)[1]
-    local last = first
-    if vim.fn.mode():match("^[vV\22]") then
-        local anchor = vim.fn.line("v")
-        first, last = math.min(first, anchor), math.max(first, anchor)
-        local esc = api.nvim_replace_termcodes("<Esc>", true, false, true)
-        api.nvim_feedkeys(esc, "nx", false)
-    end
     local files = {}
-    for line = first, last do
-        local path = view.rows[line]
-        if path then
-            if path:sub(-1) == "/" then
-                for child, file in pairs(view.status.files) do
-                    if vim.startswith(child, path) and file.index == "." and file.worktree == "?" then
-                        files[child] = file
-                    end
+    for _, path in ipairs(selected) do
+        if path:sub(-1) == "/" then
+            for child, file in pairs(view.status.files) do
+                if vim.startswith(child, path) and file.index == "." and file.worktree == "?" then
+                    files[child] = file
                 end
-            else
-                files[path] = view.status.files[path]
             end
+        else
+            files[path] = view.status.files[path]
         end
     end
     if next(files) == nil then
@@ -318,12 +288,8 @@ local function toggle(view)
     end, table.concat(vim.tbl_keys(pathspecs), "\0") .. "\0")
 end
 
-local function discard(view)
-    if not view.status or view.reading or pending[view.root] then
-        return
-    end
-    local path = view.rows[api.nvim_win_get_cursor(view.win)[1]]
-    if not path then
+local function discard(view, path)
+    if not path or not view.status or view.reading or pending[view.root] then
         return
     end
     local folder = path:sub(-1) == "/"
@@ -424,9 +390,9 @@ end
 
 M.status_tray = function(branch)
     if tray and tray.branch == branch and active(tray)
-        and api.nvim_win_get_tabpage(tray.win) == api.nvim_get_current_tabpage()
+        and api.nvim_win_get_tabpage(tray.picker.win()) == api.nvim_get_current_tabpage()
     then
-        api.nvim_set_current_win(tray.win)
+        api.nvim_set_current_win(tray.picker.win())
         return
     end
     local result = vim.system({ "git", "rev-parse", "--show-toplevel" }):wait()
@@ -434,41 +400,17 @@ M.status_tray = function(branch)
         notify(result.stderr, vim.log.levels.ERROR)
         return
     end
-    local origin = tray and api.nvim_get_current_win() == tray.win and tray.origin or api.nvim_get_current_win()
-    local bufnr, win = floats.open({
-        bufnr = api.nvim_create_buf(false, true),
-        width = 0.65,
-        height = 0.5,
-        bo = { bufhidden = "wipe" },
-        wo = { wrap = false },
-    })
-    floats.highlight_selection(win)
-    hide_tray_cursor(bufnr)
-    local view = {
-        buf = bufnr, win = win, origin = origin, root = result.stdout:gsub("\n$", ""), rows = {}, branch = branch,
-    }
-    local previous = tray
-    tray = view
-    if previous and api.nvim_win_is_valid(previous.win) and api.nvim_win_get_buf(previous.win) == previous.buf then
-        api.nvim_win_close(previous.win, false)
+    if tray and tray.picker.active() then
+        if api.nvim_get_current_win() == tray.picker.win() and api.nvim_win_is_valid(tray.origin) then
+            api.nvim_set_current_win(tray.origin)
+        end
+        tray.picker.close()
     end
-    vim.b[bufnr].minicursorword_disable = true
-    local function map(mode, key, action)
-        vim.keymap.set(mode, key, action, { buffer = bufnr })
-    end
-    if not branch then
-        map({ "n", "x" }, "<Tab>", function()
-            toggle(view)
-        end)
-        vim.keymap.set("n", "dd", function()
-            discard(view)
-        end, { buffer = bufnr, desc = "Discard changes" })
-        vim.keymap.set("n", ",c", function()
-            commit(view)
-        end, { buffer = bufnr, desc = "Commit staged changes" })
-    end
+    local origin = api.nvim_get_current_win()
+    local tab = api.nvim_get_current_tabpage()
+    local view = { origin = origin, root = result.stdout:gsub("\n$", ""), branch = branch }
+
     local function focus_editor()
-        local tab = api.nvim_win_get_tabpage(win)
         if api.nvim_win_is_valid(origin) and api.nvim_win_get_tabpage(origin) == tab
             and not floats.is_floating_win(origin)
         then
@@ -482,28 +424,34 @@ M.status_tray = function(branch)
             end
         end
     end
+    -- The diff opens in its own tab; leave the menu focused in this one for the way back.
     local function remember_tray_focus()
-        if active(view) then
-            local tab = api.nvim_win_get_tabpage(win)
-            if tab ~= api.nvim_get_current_tabpage() then
-                api.nvim_tabpage_set_win(tab, win)
-            end
+        if active(view) and tab ~= api.nvim_get_current_tabpage() then
+            api.nvim_tabpage_set_win(tab, view.picker.win())
         end
     end
-    local function open_selected(diff)
-        local selected = view.rows[api.nvim_win_get_cursor(win)[1]]
+    local function edit(path)
+        focus_editor()
+        if api.nvim_buf_get_name(0) ~= path then
+            vim.cmd.edit({ args = { path }, magic = { file = false, bar = false }, mods = { hide = true } })
+        end
+    end
+    local function open_selected(selected, diff)
         if not selected then
             return
         end
+        vim.cmd.stopinsert()
         if branch and diff then
-            focus_editor()
-            require("vcs.diff").open(false, {
-                root = view.root,
-                path = selected,
-                head = view.status.head,
-                revision = view.status.revision,
-            }, branch)
-            remember_tray_focus()
+            view.picker.hold(function()
+                focus_editor()
+                require("vcs.diff").open(false, {
+                    root = view.root,
+                    path = selected,
+                    head = view.status.head,
+                    revision = view.status.revision,
+                }, branch)
+                remember_tray_focus()
+            end)
             return
         end
         local path = view.root .. "/" .. selected
@@ -513,27 +461,65 @@ M.status_tray = function(branch)
             notify("File no longer exists: " .. vim.fn.strtrans(selected), vim.log.levels.WARN)
             return
         end
-        focus_editor()
-        if api.nvim_buf_get_name(0) ~= path then
-            vim.cmd.edit({ args = { path }, magic = { file = false, bar = false }, mods = { hide = true } })
+        if not diff or selected:sub(-1) == "/" then
+            view.picker.close()
+            edit(path)
+            return
         end
-        if diff and selected:sub(-1) ~= "/" and vim.bo.buftype == "" then
-            require("vcs.diff").open(nil, { root = view.root, path = selected })
-            remember_tray_focus()
-        elseif active(view) then
-            api.nvim_win_close(win, false)
-        end
+        view.picker.hold(function()
+            edit(path)
+            if vim.bo.buftype == "" then
+                require("vcs.diff").open(nil, { root = view.root, path = selected })
+                remember_tray_focus()
+            else
+                view.picker.close()
+            end
+        end)
     end
-    vim.keymap.set("n", "<CR>", function()
-        open_selected(true)
-    end, { buffer = bufnr, desc = "Open Ribbon Diff" })
-    vim.keymap.set("n", ",e", function()
-        open_selected(false)
-    end, { buffer = bufnr, desc = "Edit file" })
-    vim.keymap.set("n", ",r", function()
-        refresh(view)
-    end, { buffer = bufnr, desc = "Refresh Git status" })
-    render(view, { files = {}, message = not branch and pending[view.root] and "Updating index…" or "Loading…" })
+
+    local actions = {
+        diff = {
+            keys = { "<CR>" },
+            modes = { "n", "i" }, -- filter, then Enter
+            desc = "Open Ribbon Diff",
+            handler = function(path) open_selected(path, true) end,
+        },
+        edit = { keys = { ",e" }, desc = "Edit file", handler = function(path) open_selected(path, false) end },
+        refresh = { keys = { ",r" }, desc = "Refresh Git status", handler = function() refresh(view) end },
+    }
+    if not branch then
+        actions.stage = {
+            keys = { "<Tab>" },
+            desc = "Stage or unstage",
+            handler = function(_, _, paths) toggle(view, paths) end,
+        }
+        actions.discard = {
+            keys = { "dd" },
+            desc = "Discard changes",
+            handler = function(path)
+                view.picker.hold(function() discard(view, path) end)
+            end,
+        }
+        actions.commit = {
+            keys = { ",c" },
+            desc = "Commit staged changes",
+            handler = function()
+                view.picker.hold(function() commit(view) end)
+            end,
+        }
+    end
+    local items, title = rows(view, {
+        files = {}, message = not branch and pending[view.root] and "Updating index…" or "Loading…",
+    })
+    view.picker = require("ui.namu_picker").pick(items, {
+        title = title,
+        title_prefix = "\u{e725} ", -- nf-dev-git_branch
+        width = MIN_WIDTH,
+        max_width = max_width(),
+        normal_mode = true,
+        actions = actions,
+    })
+    tray = view
     refresh(view)
 end
 

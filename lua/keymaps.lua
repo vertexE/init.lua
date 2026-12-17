@@ -32,9 +32,10 @@ vim.keymap.set({ "n" }, "<C-,>", "<C-w>5<")
 vim.keymap.set({ "n" }, "<C-.>", "<C-w>5>")
 vim.keymap.set({ "n" }, "<C-s>", "<C-w>-")
 
--- Rex (tab switching lives in Rex itself)
-vim.keymap.set("n", "<leader>am", require("rex").message, { desc = "Rex: send comments to agent" })
-vim.keymap.set("x", "<leader>ac", ":RexTree<CR>", { desc = "Rex: fill selection in a worktree" })
+-- Zellij
+vim.keymap.set("n", "<C-t>", function() require("zellij").menu() end, { desc = "Zellij: tab menu" })
+vim.keymap.set("n", "<leader>am", function() require("zellij").message() end, { desc = "Zellij: send comments to agent" })
+vim.keymap.set("x", "<leader>ac", ":ZellijTree<CR>", { desc = "Zellij: fill selection in a worktree" })
 
 -- editing
 vim.keymap.set("n", "<Esc>", "<CMD>nohlsearch<CR>")

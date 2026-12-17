@@ -92,19 +92,20 @@ vertexE/multibuffer.nvim
 vertexE/hacked.nvim
 ```
 
-## Rex
+## Zellij
 
-Runs inside a [Rex](https://www.superlogical.com/rex) terminal (`$REX_BLOCK` set);
-otherwise inert. Tab switching and agent alerts are Rex's own.
+Runs inside a [Zellij](https://zellij.dev) session (0.46+); otherwise only warns.
 
-- The status split's `rex` section lists this session's other tabs, grouped by
-  directory. It follows `rex events` (program status, foreground process, layout),
-  so working agents pulse orange, blocked/failed pulse pink, done is purple.
-- `<leader>am` picks a tab and sends a message with editor context.
-- `<leader>ac` / `:RexTree` (visual) creates a worktree from HEAD + staged changes
-  and opens a Rex tab running Claude on the selection.
-- `:RexTreeApply`, `:RexTreeDiff`, `:RexTreeRemove [id]` act on an open
-  worktree tab (prompting when there are several).
+- `<C-t>` lists every tab with its panes; agents show the status they report over
+  OSC 7501. Enter goes to the tab or pane. Worktree agent tabs get a green tree icon.
+- On a worktree agent tab, `<C-a>` applies its commit (3-way), `<C-d>` diffs it
+  against the working tree, and `<C-x>` closes the tab and removes the worktree.
+- `:ZellijNew [name]` opens a tab and `:ZellijRename [name]` renames the current one;
+  both prompt when no name is given.
+- `<leader>ac` / `:ZellijTree` (visual) creates a worktree from HEAD + staged changes
+  and runs Claude on the selection in a new background tab.
+- `<leader>am` picks an agent and sends it every code comment with editor context.
+- The status split's `zellij` section shows the same tabs and panes.
 
 ## Spotify
 

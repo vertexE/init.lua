@@ -57,23 +57,25 @@ local function draw()
     end
     local git_end = #lines
     table.insert(lines, {})
-    local rex_title = { { "   rex", "Title" } }
+    local zellij_title = { { "   zellij", "Title" } }
     local comment_count = require("editor.comments").count()
     if comment_count > 0 then
-        vim.list_extend(rex_title, {
+        vim.list_extend(zellij_title, {
             { " · ", "Comment" },
             { comment_count .. "  ", "Comment" },
             { require("editor.comments").icon, "Title" },
         })
     end
-    table.insert(lines, rex_title)
-    local rex_start = #lines
-    local rex_rows = require("rex.ui").rows(CONTENT_WIDTH)
-    if #rex_rows == 0 then
-        table.insert(lines, { { "    No Rex tabs", "Comment" } })
+    table.insert(lines, zellij_title)
+    local zellij_start = #lines
+    local tabs = require("zellij.state").tabs()
+    if #tabs == 0 then
+        table.insert(lines, { { "    No Zellij tabs", "Comment" } })
     end
-    vim.list_extend(lines, rex_rows)
-    local rex_end = #lines
+    for _, entry in ipairs(require("zellij.ui").rows(tabs, CONTENT_WIDTH)) do
+        table.insert(lines, entry.row)
+    end
+    local zellij_end = #lines
     table.insert(lines, {})
     local spotify_start = #lines + 1
     local spotify_rows, progress_row = require("spotify.ui").rows(CONTENT_WIDTH)
@@ -104,7 +106,7 @@ local function draw()
     end
     group(1, 1)
     table.insert(grouped, {})
-    group(rex_start, rex_end, true)
+    group(zellij_start, zellij_end, true)
     table.insert(grouped, {})
     state.spotify_row = #grouped + 1
     state.spotify_progress = progress_row
@@ -188,6 +190,7 @@ M.toggle_split = function()
     })
     state.bufnr, state.winr = bufnr, winr
     local group = api.nvim_create_augroup("user.status.window", { clear = true })
+    local unwatch = require("zellij").enabled() and require("zellij.state").watch() or function() end
     local timer = vim.uv.new_timer()
     timer:start(30000, 30000, vim.schedule_wrap(function()
         if active() and api.nvim_win_get_tabpage(state.winr) == api.nvim_get_current_tabpage() then
@@ -199,6 +202,7 @@ M.toggle_split = function()
         once = true,
         callback = function()
             require("spotify").stop()
+            unwatch()
             timer:stop()
             timer:close()
             state.bufnr, state.winr = -1, -1
@@ -229,7 +233,7 @@ M.toggle_split = function()
     api.nvim_create_autocmd("User", { group = group, pattern = { "GotoChanged", "StatusRedraw", "CommentsChanged" }, callback = draw })
     api.nvim_create_autocmd("User", { group = group, pattern = "SpotifyChanged", callback = draw })
     api.nvim_create_autocmd("User", { group = group, pattern = "SpotifyProgress", callback = draw_progress })
-    api.nvim_create_autocmd("User", { group = group, pattern = "RexChanged", callback = draw })
+    api.nvim_create_autocmd("User", { group = group, pattern = "ZellijChanged", callback = draw })
     api.nvim_create_autocmd("ColorScheme", { group = group, callback = function()
         require("spotify.ui").highlights()
         draw()

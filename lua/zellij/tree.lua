@@ -1,14 +1,14 @@
--- RexTree: hand a visual selection to Claude in a throwaway worktree tab.
+-- Worktree agents: hand a visual selection to Claude in a throwaway worktree tab.
 local git_worktree = require("vcs.git_worktree")
-local agent_line = require("rex.agent_line")
-local cli = require("rex.cli")
-local state = require("rex.state")
+local agent_line = require("zellij.agent_line")
+local cli = require("zellij.cli")
+local state = require("zellij.state")
 
 local M = {}
 -- Worktree id -> status line above the selection until its work is applied or discarded.
---- @type table<string, { line: rex.AgentLine, window_id?: string, seen?: boolean, started?: boolean }>
+--- @type table<string, { line: zellij.AgentLine, seen?: boolean, started?: boolean }>
 local agents = {}
-local subscribed = false
+local unwatch -- polling runs while any line is up
 
 local function clear(wt)
     local agent = agents[wt.id]
@@ -16,21 +16,27 @@ local function clear(wt)
         agent.line.stop()
         agents[wt.id] = nil
     end
+    if unwatch and not next(agents) then
+        unwatch()
+        unwatch = nil
+    end
 end
 
 local statuses = { working = "working", blocked = "needs input", error = "needs input", done = "completed" }
 
---- Follow each agent's Rex tab; closing the tab drops its line.
-local function sync(tabs)
-    local by_window = {}
-    for _, tab in ipairs(tabs) do
-        by_window[tab.window_id] = tab
+--- Follow each agent's tab; closing the tab drops its line.
+local function sync()
+    local panes = {}
+    for _, tab in ipairs(state.tabs()) do
+        if tab.worktree then
+            panes[tab.worktree.id] = vim.iter(tab.panes):find(function(pane) return pane.agent end) or {}
+        end
     end
     for id, agent in pairs(agents) do
-        local tab = agent.window_id and by_window[agent.window_id]
-        if tab then
+        local pane = panes[id]
+        if pane then
             agent.seen = true
-            local status = statuses[tab.status]
+            local status = statuses[pane.status]
             -- Idle means still starting up until the agent has reported work, finished after.
             if status then
                 agent.started = true
@@ -46,8 +52,14 @@ local function sync(tabs)
     end
 end
 
+vim.api.nvim_create_autocmd("User", {
+    group = vim.api.nvim_create_augroup("user.zellij.tree", { clear = true }),
+    pattern = "ZellijChanged",
+    callback = sync,
+})
+
 local function notify(message, level)
-    vim.notify(message, level or vim.log.levels.INFO, { title = "RexTree" })
+    vim.notify(message, level or vim.log.levels.INFO, { title = "Worktree agent" })
 end
 
 local RULES = [[
@@ -81,7 +93,7 @@ end
 function M.run(bufnr, line1, line2)
     local file = vim.api.nvim_buf_get_name(bufnr)
     if vim.bo[bufnr].buftype ~= "" or file == "" then
-        notify("RexTree needs a file buffer", vim.log.levels.WARN)
+        notify("Worktree agents need a file buffer", vim.log.levels.WARN)
         return
     end
     local wt, err = git_worktree.create()
@@ -93,21 +105,14 @@ function M.run(bufnr, line1, line2)
     local relpath = vim.fs.relpath(vim.uv.fs_realpath(wt.root) or wt.root, real) or vim.fn.fnamemodify(file, ":.")
     local lines = vim.api.nvim_buf_get_lines(bufnr, line1 - 1, line2, false)
     local prompt = M.prompt(relpath, line1, line2, vim.bo[bufnr].filetype, lines)
-    local name = ("tree:%s@%s"):format(vim.fn.fnamemodify(relpath, ":t"), wt.id)
-    local agent = { line = agent_line.start(bufnr, { line1, line2 }) }
-    agents[wt.id] = agent
-    if not subscribed then
-        subscribed = true
-        state.subscribe(sync)
-    end
-    cli.window_new(wt.path, name, { "claude", prompt }, function(window, tab_err)
+    local name = ("%s@%s"):format(vim.fn.fnamemodify(relpath, ":t"), wt.id)
+    agents[wt.id] = { line = agent_line.start(bufnr, { line1, line2 }) }
+    unwatch = unwatch or state.watch()
+    cli.new_tab(name, wt.path, { command = { "claude", prompt }, focus = false }, function(_, tab_err)
         if tab_err then
             clear(wt)
-            notify(tab_err.message, vim.log.levels.ERROR)
-            return
+            notify(tab_err, vim.log.levels.ERROR)
         end
-        agent.window_id = window.window_id
-        sync(state.tabs())
     end)
 end
 
@@ -146,31 +151,25 @@ function M.diff(wt)
 end
 
 --- Status line above a worktree's selection, if one is drawn.
---- @return rex.AgentLine|nil
+--- @return zellij.AgentLine|nil
 function M.line(wt)
     return agents[wt.id] and agents[wt.id].line
 end
 
---- Close the worktree's windows, then remove it.
-function M.remove(wt, window_ids)
+--- Close the worktree's tab, then remove it.
+function M.remove(wt, tab_id)
     if vim.fn.confirm(("Remove worktree %s? Unapplied changes are lost."):format(wt.id), "&Yes\n&No", 2) ~= 1 then
         return
     end
-    local function finish()
+    cli.close_tab(tab_id, function(_, close_err)
+        if close_err then
+            notify(close_err, vim.log.levels.WARN)
+        end
         local ok, err = git_worktree.remove(wt)
         if ok then
             clear(wt)
         end
         notify(ok and ("Removed worktree " .. wt.id) or vim.trim(err or ""), ok and vim.log.levels.INFO or vim.log.levels.ERROR)
-    end
-    if #window_ids == 0 then
-        return finish()
-    end
-    cli.window_close(window_ids, function(err)
-        if err then
-            notify(err.message, vim.log.levels.WARN)
-        end
-        finish()
     end)
 end
 
