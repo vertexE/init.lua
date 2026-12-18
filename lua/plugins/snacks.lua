@@ -139,7 +139,14 @@ local M = {
                 },
             },
             input = {},
-            image = {},
+            image = {
+                enabled = true,
+                doc = {
+                    enabled = true,
+                    inline = true, -- Render images directly in the buffer at all times
+                    float = true, -- Fallback floating window if inline isn't supported
+                },
+            },
         })
 
         vim.api.nvim_create_autocmd("User", {

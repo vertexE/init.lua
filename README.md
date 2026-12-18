@@ -1,11 +1,14 @@
 # Neovim
 
-Using a custom catppuccin theme with [Maple Mono](https://github.com/subframe7536/maple-font) font.
+Using a custom rose pine theme with [Commit Mono](https://commitmono.com/) font.
+
+### Appearance
+
 
 ### Prerequisites
 
 - install nvim, for macOS you can run `brew install neovim`
-- ghostty theme [here](https://github.com/studio1804/ghostty-theme)
+- ghostty as terminal
    
 ### Debugging
 
@@ -46,51 +49,45 @@ If you want to use dap, you will need debugger tools, such as
 
 ### Plugins
 
-```
--- multi-modules
-nvim-mini/mini.nvim
-folke/snacks.nvim
+Editing and UI
+- folke/snacks.nvim: picker, images, input, status column
+- nvim-mini/mini.nvim
+- bassamsdata/namu.nvim
+- folke/twilight.nvim
+- vertexE/fold.nvim, vertexE/multibuffer.nvim, vertexE/hacked.nvim
+- rose-pine/neovim
 
---- lsp
-lewis6991/gitsigns.nvim
-neovim/nvim-lspconfig
-williamboman/mason.nvim
-mason-org/mason-lspconfig.nvim
-folke/lazydev.nvim
-stevearc/conform.nvim
-saghen/blink.cmp
-rafamadriz/friendly-snippets
-mrcjkb/rustaceanvim
+Markdown
+- meanderingprogrammer/render-markdown.nvim
+- obsidian-nvim/obsidian.nvim
 
---- support
-hedyhli/outline.nvim
-nvim-treesitter/nvim-treesitter-textobjects
-nvim-treesitter/nvim-treesitter
+Git and diff
+- lewis6991/gitsigns.nvim
+- esmuellert/codediff.nvim
 
---- colorscheme
-catppuccin/nvim
+LSP, completion and formatting
+- neovim/nvim-lspconfig
+- williamboman/mason.nvim
+- mason-org/mason-lspconfig.nvim
+- folke/lazydev.nvim
+- stevearc/conform.nvim
+- saghen/blink.cmp (pinned to 1.x)
+- rafamadriz/friendly-snippets
+- mrcjkb/rustaceanvim (pinned to v6)
 
---- debugger
-rcarriga/nvim-dap-ui
-nvim-neotest/nvim-nio
-mfussenegger/nvim-dap
-mfussenegger/nvim-dap-python
-jbyuki/one-small-step-for-vimkind
+Treesitter
+- romus204/tree-sitter-manager.nvim
+- windwp/nvim-ts-autotag
 
---- dev tools/quality of life
-mistweaverco/kulala.nvim
-windwp/nvim-ts-autotag
+Debugging
+- rcarriga/nvim-dap-ui
+- mfussenegger/nvim-dap
+- mfussenegger/nvim-dap-python
+- nvim-neotest/nvim-nio
+- jbyuki/one-small-step-for-vimkind
 
---- AI
-folke/sidekick.nvim
-CopilotC-Nvim/CopilotChat.nvim
-nvim-lua/plenary.nvim
-
---- personal
-vertexE/fold.nvim
-vertexE/multibuffer.nvim
-vertexE/hacked.nvim
-```
+Other
+- dstein64/vim-startuptime
 
 ## Zellij
 
@@ -135,61 +132,3 @@ target an existing Spotify playback device.
 Current `vim.net.request` exposes body only. Client handles Spotify JSON error
 statuses and waits 60 seconds on rate limits; exact `Retry-After` is unavailable.
 
-## Claude
-
-### claude CLI hooks for statusline
-
-Add the following to your `$HOME/.claude/settings.json`. This enables
-statusline updates to inform the user of claude's status. If you have multiple
-claude sessions running at once, this won't really work.
-
-```json
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo PROMPT > ~/.claude.status"
-          }
-        ]
-      }
-    ],
-    "PermissionRequest": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo PROMPT > ~/.claude.status"
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo WORKING > ~/.claude.status"
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "echo COMPLETE > ~/.claude.status"
-          }
-        ]
-      }
-    ]
-  }
-}
-```

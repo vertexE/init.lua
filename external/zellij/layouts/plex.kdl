@@ -1,6 +1,0 @@
-// Plex home: nvim lives in the first tab, named "home". Start with: zellij --layout plex
-layout {
-    tab name="home" focus=true {
-        pane command="nvim"
-    }
-}

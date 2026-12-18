@@ -9,6 +9,9 @@ local pack = require("pack")
 
 local dependencies = {
     { "dstein64/vim-startuptime" },
+    { "meanderingprogrammer/render-markdown.nvim" },
+    { "obsidian-nvim/obsidian.nvim", require("plugins.markdown") },
+    { "folke/twilight.nvim" },
     { "nvim-mini/mini.nvim", require("plugins.mini") },
     { "folke/snacks.nvim", require("plugins.snacks") },
     { "lewis6991/gitsigns.nvim", require("plugins.git") },
@@ -29,10 +32,7 @@ local dependencies = {
     { "mfussenegger/nvim-dap", { dependency = true } },
     { "mfussenegger/nvim-dap-python", { dependency = true } },
     { "jbyuki/one-small-step-for-vimkind", { dependency = true } },
-    { "mistweaverco/kulala.nvim", require("plugins.kulala") },
     { "windwp/nvim-ts-autotag", require("plugins.react") },
-    { "folke/sidekick.nvim", require("plugins.ai") },
-    { "nvim-lua/plenary.nvim", { dependency = true } },
     { "vertexE/fold.nvim", require("plugins.vertexe") },
     { "vertexE/multibuffer.nvim", { dependency = true } },
     { "vertexE/hacked.nvim", { dependency = true } },

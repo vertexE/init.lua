@@ -30,7 +30,8 @@ vim.keymap.set({ "n" }, "<C-j>", "<C-w><C-j>", { desc = "move focus to lower win
 vim.keymap.set({ "n" }, "<C-k>", "<C-w><C-k>", { desc = "move focus to upper window" })
 vim.keymap.set({ "n" }, "<C-,>", "<C-w>5<")
 vim.keymap.set({ "n" }, "<C-.>", "<C-w>5>")
-vim.keymap.set({ "n" }, "<C-s>", "<C-w>-")
+vim.keymap.set({ "n" }, "<C-->", "<C-w>-")
+vim.keymap.set({ "n" }, "<C-=>", "<C-w>+")
 
 -- Zellij
 vim.keymap.set("n", "<C-t>", function() require("zellij").menu() end, { desc = "Zellij: tab menu" })
