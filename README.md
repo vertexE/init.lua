@@ -4,6 +4,10 @@ Using a custom rose pine theme with [Commit Mono](https://commitmono.com/) font.
 
 ### Appearance
 
+running: `zellij,nvim,claude,lazygit`
+
+<img width="1512" height="982" alt="image" src="https://github.com/user-attachments/assets/cd348ebb-e9fd-47a8-a4e2-8c87355ce46f" />
+
 
 ### Prerequisites
 
