@@ -1,0 +1,12 @@
+# font-family = "Maple Mono"
+font-family = "CommitMono450"
+
+theme = violet.conf
+background = "#0C0916"
+
+window-decoration = true
+mouse-hide-while-typing = true
+adjust-cell-height = 18%
+
+# Left Option sends Alt (Zellij Alt bindings, e.g. Alt Space = home tab); right Option still types special characters.
+macos-option-as-alt = left

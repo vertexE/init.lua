@@ -74,3 +74,43 @@ If theme doesn't appear, check folder nesting and both filenames. Finder hides
 `.obsidian` by default; press `Cmd+Shift+.` to show hidden files.
 
 Reference: [Obsidian theme development and local loading](https://docs.obsidian.md/Themes/App+themes/Build+a+theme).
+
+# Violet
+
+Colors match `violet()` in `lua/themes/rose.lua`. These files are copies of the
+live configs; copy them again after changing either side.
+
+## Ghostty
+
+```sh
+mkdir -p ~/.config/ghostty/themes
+cp ~/.config/nvim/external/ghostty/config ~/.config/ghostty/config
+cp ~/.config/nvim/external/ghostty/themes/violet.conf ~/.config/ghostty/themes/
+```
+
+Reload Ghostty config (`Cmd+Shift+,`).
+
+## Lazygit
+
+Diff colors require `delta`.
+
+```sh
+mkdir -p "$HOME/Library/Application Support/lazygit"
+cp ~/.config/nvim/external/lazygit/config.yml "$HOME/Library/Application Support/lazygit/config.yml"
+```
+
+Restart lazygit.
+
+## Git delta
+
+Add to `~/.gitconfig` (pager setup is the same as Forest Canopy above):
+
+```gitconfig
+[include]
+    path = ~/.config/nvim/external/violet.gitconfig
+
+[delta]
+    features = violet
+```
+
+Syntax colors come from the terminal palette, so pair it with the Ghostty theme.

@@ -1,0 +1,50 @@
+gui:
+  # nerdFontsVersion: "3"
+  # Rose "violet": mirrors violet() in ~/.config/nvim/lua/themes/rose.lua
+  theme:
+    activeBorderColor:
+      - "#B89CFF" # mauve
+      - "bold"
+    inactiveBorderColor:
+      - "#776D96" # overlay1
+    searchingActiveBorderColor:
+      - "#FFB08A" # peach
+      - "bold"
+    optionsTextColor:
+      - "#C3A6FF" # purple
+    selectedLineBgColor:
+      - "#302847" # surface2
+    inactiveViewSelectedLineBgColor:
+      - "#221C35" # surface1
+    cherryPickedCommitFgColor:
+      - "#0C0916" # base
+    cherryPickedCommitBgColor:
+      - "#7FD8D0" # teal
+    markedBaseCommitFgColor:
+      - "#0C0916" # base
+    markedBaseCommitBgColor:
+      - "#FFB08A" # peach
+    unstagedChangesColor:
+      - "#FF7AA8" # red
+    defaultFgColor:
+      - "#E6E0F5" # text
+  authorColors:
+    "*": "#7FD8D0" # teal
+
+  paging:
+      externalDiffCommand: difft --color=always --display=inline
+
+git:
+  pagers:
+    # Recolors diffs only (--color-only keeps lazygit's normal layout).
+    # Flags override the global delta theme inside lazygit.
+    - colorArg: always
+      pager: >-
+        delta --color-only --paging=never --true-color=always --syntax-theme=none
+        --zero-style="#C4BCDB"
+        --minus-style="#FF9ABA #45182C" --minus-non-emph-style="#FF9ABA #45182C"
+        --minus-emph-style="bold #E6E0F5 #702845" --minus-empty-line-marker-style="#FF9ABA #45182C"
+        --plus-style="#A0F0C8 #15352C" --plus-non-emph-style="#A0F0C8 #15352C"
+        --plus-emph-style="bold #E6E0F5 #225442" --plus-empty-line-marker-style="#A0F0C8 #15352C"
+        --file-style="bold #B89CFF" --commit-style="bold #FFB08A"
+        --hunk-header-style="#7FD8D0" --whitespace-error-style="#0C0916 #FF9ABA"

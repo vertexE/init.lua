@@ -1,0 +1,33 @@
+# Violet — matches violet() in lua/themes/rose.lua
+# Diff backgrounds preblended at 75% over #0C0916.
+[delta "violet"]
+    dark = true
+    true-color = always
+    syntax-theme = ansi
+
+    zero-style = syntax
+    minus-style = syntax "#371427"
+    minus-non-emph-style = minus-style
+    minus-emph-style = "#E6E0F5" "#572039" bold
+    minus-empty-line-marker-style = "#FF9ABA" "#371427"
+    plus-style = syntax "#132A27"
+    plus-non-emph-style = plus-style
+    plus-emph-style = "#E6E0F5" "#1D4137" bold
+    plus-empty-line-marker-style = "#A0F0C8" "#132A27"
+
+    file-style = "#B89CFF" bold
+    file-decoration-style = "#776D96" ul
+    commit-style = "#FFB08A" bold
+    commit-decoration-style = "#302847" box
+    hunk-header-style = file line-number "#C4BCDB"
+    hunk-header-file-style = "#B89CFF" bold
+    hunk-header-line-number-style = "#D9CCFF"
+    hunk-header-decoration-style = "#302847" box
+
+    line-numbers-left-style = "#776D96"
+    line-numbers-right-style = "#776D96"
+    line-numbers-zero-style = "#776D96"
+    line-numbers-minus-style = "#FF7AA8"
+    line-numbers-plus-style = "#7FD8D0"
+    whitespace-error-style = "#0C0916" "#FF7AA8" reverse
+    blame-palette = "#0C0916" "#171226" "#221C35" "#302847"
