@@ -131,8 +131,9 @@ function M.apply(wt)
     vim.cmd.checktime({ mods = { silent = true } })
 end
 
---- Diff Claude's commit against the main repo's working tree (gitsigns panel).
---- Working-tree files stay editable, so hunks can be pulled in with :diffget.
+--- Diff the main repo's files (left) against Claude's commit (right) in the gitsigns panel,
+--- limited to the files Claude changed. Gitsigns only puts commits on the left, so that side
+--- is a read-only snapshot of what's on disk.
 function M.diff(wt)
     local sha, err = git_worktree.commit(wt)
     if not sha then
@@ -147,7 +148,13 @@ function M.diff(wt)
         notify("Open a file in " .. vim.fn.fnamemodify(wt.root, ":~") .. " to diff worktree " .. wt.id, vim.log.levels.WARN)
         return
     end
-    require("gitsigns").diff(sha)
+    local snapshot, paths = git_worktree.snapshot(wt)
+    if not snapshot then
+        notify(paths, vim.log.levels.ERROR)
+        return
+    end
+    local pathspecs = vim.tbl_map(function(path) return ":(top,literal)" .. path end, paths)
+    require("gitsigns").diff(snapshot .. ".." .. sha, pathspecs)
 end
 
 --- Status line above a worktree's selection, if one is drawn.

@@ -26,8 +26,9 @@ function M.parse(path)
     end
 end
 
-local function run(cmd, cwd, raw)
-    local result = vim.system(cmd, { cwd = cwd, text = true }):wait()
+--- @param opts? { env?: table<string, string>, stdin?: string }
+local function run(cmd, cwd, raw, opts)
+    local result = vim.system(cmd, vim.tbl_extend("force", { cwd = cwd, text = true }, opts or {})):wait()
     if result.code ~= 0 then
         return nil, vim.trim(result.stderr ~= "" and result.stderr or result.stdout or "")
     end
@@ -66,6 +67,48 @@ function M.commit(wt)
         return nil, "Claude has not committed in worktree " .. wt.id .. " yet"
     end
     return head, base
+end
+
+--- Snapshot the main repo's files on disk, for the paths the agent changed, as a dangling
+--- commit. Works in a scratch index, so the real index and branches are left alone.
+--- @return string|nil sha, string[]|string paths_or_err
+function M.snapshot(wt)
+    local head, base = M.commit(wt)
+    if not head then
+        return nil, base
+    end
+    local names, names_err = run({ "git", "diff", "--name-only", "--no-renames", "-z", base, head }, wt.path, true)
+    if not names then
+        return nil, names_err
+    end
+    if names == "" then
+        return nil, "no changes in worktree"
+    end
+    local index = vim.fn.tempname()
+    local env = { GIT_INDEX_FILE = index }
+    local function build()
+        local _, err = run({ "git", "read-tree", "HEAD" }, wt.root, false, { env = env })
+        if err then
+            return nil, err
+        end
+        -- Paths are repo-relative; ones missing on disk are dropped from the index.
+        _, err = run({ "git", "update-index", "--add", "--remove", "--replace", "-z", "--stdin" }, wt.root, false,
+            { env = env, stdin = names })
+        if err then
+            return nil, err
+        end
+        local tree, tree_err = run({ "git", "write-tree" }, wt.root, false, { env = env })
+        if not tree then
+            return nil, tree_err
+        end
+        return run({ "git", "commit-tree", tree, "-p", "HEAD", "-m", "working tree" }, wt.root)
+    end
+    local sha, err = build()
+    vim.fn.delete(index)
+    if not sha then
+        return nil, err
+    end
+    return sha, vim.split(names, "\0", { plain = true, trimempty = true })
 end
 
 --- Create a detached worktree at HEAD and commit the staged changes into it, so the

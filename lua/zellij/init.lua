@@ -5,6 +5,7 @@ local ui = require("zellij.ui")
 
 local M = {}
 
+-- add descriptive comment of what this does
 local MIN_WIDTH = 46
 
 local function warn(message)
@@ -91,7 +92,7 @@ function M.menu()
             on_select = focus,
             actions = {
                 apply = { keys = { "<C-a>" }, desc = "Apply worktree changes (3-way)", handler = worktree_action("apply") },
-                diff = { keys = { "<C-d>" }, desc = "Diff worktree against the working tree", handler = worktree_action("diff") },
+                diff = { keys = { "<C-d>" }, desc = "Diff the working tree against the worktree", handler = worktree_action("diff") },
                 remove = { keys = { "<C-x>" }, desc = "Close the tab and remove its worktree", handler = worktree_action("remove") },
             },
         })
