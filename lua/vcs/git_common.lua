@@ -1,5 +1,8 @@
 local M = {}
 
+--- Git's empty tree, for diffing against a repository with no commits yet.
+M.EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
 local run = function(cmd, opts)
     opts = opts or {}
     local result = vim.system(cmd, { text = true, cwd = opts.running_dir }):wait()

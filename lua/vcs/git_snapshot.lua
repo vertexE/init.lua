@@ -47,7 +47,7 @@ M.refresh = function(cwd, callback)
                 return
             end
             local status = require("vcs.git_parse").parse_git_status(status_result.stdout)
-            local base = status.oid == "(initial)" and "4b825dc642cb6eb9a060e54bf8d69288fbee4904" or "HEAD"
+            local base = status.oid == "(initial)" and require("vcs.git_common").EMPTY_TREE or "HEAD"
             git({ "diff", "--no-ext-diff", "--no-textconv", "--numstat", "-z", base, "--" }, function(diff)
                 if diff.code == 0 then
                     status.added, status.deleted = 0, 0
