@@ -1,5 +1,7 @@
 local M = {}
 
+M.gdscript = {}
+
 M.astro = {}
 
 M.tailwindcss = {

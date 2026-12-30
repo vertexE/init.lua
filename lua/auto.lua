@@ -15,6 +15,9 @@ vim.api.nvim_create_autocmd("FileType", {
         "markdown",
         "markdown_inline",
         "vimdoc",
+        "gdscript",
+        "gdshader",
+        "gdresource",
     },
     callback = function()
         vim.treesitter.start()
@@ -66,3 +69,8 @@ vim.api.nvim_create_autocmd({ "TextYankPost" }, {
     end,
     desc = "Highlight yanked text",
 })
+
+-- Godot opens scripts in this instance through the socket (Editor Settings > Text Editor > External).
+if vim.uv.fs_stat("project.godot") and vim.uv.fs_stat(".godot") then
+    pcall(vim.fn.serverstart, vim.fn.getcwd() .. "/.godot/nvim.pipe")
+end

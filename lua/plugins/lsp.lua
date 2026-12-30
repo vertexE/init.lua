@@ -27,6 +27,7 @@ local M = {
                 typescriptreact = { "prettierd", "prettier" },
                 html = { "prettierd", "prettier" },
                 astro = { "prettierd", "prettier" },
+                gdscript = { "gdformat" },
             },
         })
 
