@@ -45,6 +45,8 @@ local function apply(colors, syntax, diff, selection_bg, picker_selection_bg)
             WinSeparator = { fg = colors.surface1 },
             StatusLine = { bg = colors.base, inherit = false },
             StatusLineNC = { bg = colors.base, inherit = false },
+            -- rose-pine tints the raw `[x]`, which shows through render-markdown's narrower icon
+            ["@markup.list.checked"] = { fg = colors.green, inherit = false },
             CommentItalic = { fg = colors.overlay1, italic = true },
             CommentBg = { bg = colors.base, bold = true, fg = colors.overlay2 },
             StatusLineSeparator = { fg = Color:from_hex(colors.base):lighten(8):hex() },
