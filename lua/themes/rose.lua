@@ -52,6 +52,8 @@ local function apply(colors, syntax, diff, selection_bg, picker_selection_bg)
             FloatBorder = { bg = "NONE", fg = colors.surface1 },
             FloatTitle = { bg = "NONE", fg = colors.yellow, bold = true },
             Cursor = { bg = colors.yellow, fg = colors.base },
+            Search = { fg = colors.text, bg = colors.pink, blend = 40 },
+            GrugFarResultsMatch = { link = "Search" },
             CursorLine = { bg = "NONE" },
             CursorLineNr = { fg = colors.text, bold = true },
             Visual = { bg = selection_bg, inherit = false }, -- rose-pine blends its Visual to 15%

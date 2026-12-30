@@ -72,6 +72,28 @@ local function word_ranges(left, right, lrow, rrow, words)
     end
 end
 
+-- Diagonal wedges from Symbols for Legacy Computing, one cell each, left to right.
+-- open: thin on the left, full row on the right. close: the reverse.
+-- bottom/top: the edge of the row the thin side sits on.
+local WEDGE = {
+    bottom = { open = { "🭈", "🭆", "🭂" }, close = { "🭍", "🭑", "🬽" } },
+    top = { open = { "🭣", "🭧", "🭓" }, close = { "🭞", "🭜", "🭘" } },
+}
+local FULL = { "█", "█", "█" }
+
+-- Terminals that lack the wedge glyphs can set vim.g.vcs_diff_wedges = false.
+-- Neovim cannot detect missing glyphs, so this stays a manual switch.
+local function wedges_enabled()
+    return vim.g.vcs_diff_wedges ~= false
+end
+
+local function connector_mode()
+    if graphics.enabled() then
+        return "images"
+    end
+    return wedges_enabled() and "wedges" or "blocks"
+end
+
 function M.hunks(pair, left, right)
     pair.hunks = {}
     pair.words = { left = {}, right = {} }
@@ -102,6 +124,7 @@ function M.highlight(contexts)
         words[pair.right] = {}
     end
     local padding = contexts[1].alignment or {}
+    local thin = connector_mode() == "wedges"
     for _, pair in ipairs(contexts) do
         for _, side in ipairs({ "left", "right" }) do
             vim.list_extend(words[pair[side]], pair.words[side])
@@ -122,7 +145,7 @@ function M.highlight(contexts)
         end
         api.nvim_buf_clear_namespace(buf, marks.ns, 0, -1)
         if padding[win] then
-            alignment.pad(buf, marks.ns, padding[win])
+            alignment.pad(buf, marks.ns, padding[win], thin)
         end
         local count = api.nvim_buf_line_count(buf)
         for _, range in ipairs(ranges) do
@@ -153,30 +176,85 @@ function M.highlight(contexts)
     end
 end
 
-local function glyphs(ribbons, cols, rows)
+-- Rows are one-based and row k spans boundaries [k - 1, k].
+local function covers(top, bottom, row)
+    return row - 1 >= top and row <= bottom
+end
+
+-- Wedges only connect sides that meet on screen; others keep the curved half blocks.
+local function wedgeable(ribbon)
+    if ribbon.lt == ribbon.lb then
+        return ribbon.rt <= ribbon.lt and ribbon.lt <= ribbon.rb
+    elseif ribbon.rt == ribbon.rb then
+        return ribbon.lt <= ribbon.rt and ribbon.rt <= ribbon.lb
+    end
+    return math.max(ribbon.lt, ribbon.rt) <= math.min(ribbon.lb, ribbon.rb)
+end
+
+-- The wedge for a row filled on one side only, pointing at the other side's edge.
+local function wedge_edge(thin_top, thin_bottom, filled_top, filled_bottom, row)
+    if row == thin_top then
+        return "bottom"
+    end
+    local point = thin_top == thin_bottom
+    if row - 1 == thin_bottom and not (point and covers(filled_top, filled_bottom, thin_bottom)) then
+        return "top"
+    end
+end
+
+local function wedge_cells(cells, ribbon, rows)
+    for row = 1, rows do
+        local left = covers(ribbon.lt, ribbon.lb, row)
+        local right = covers(ribbon.rt, ribbon.rb, row)
+        local shapes
+        if left and right then
+            shapes = FULL
+        elseif right then
+            local edge = wedge_edge(ribbon.lt, ribbon.lb, ribbon.rt, ribbon.rb, row)
+            shapes = edge and WEDGE[edge].open
+        elseif left then
+            local edge = wedge_edge(ribbon.rt, ribbon.rb, ribbon.lt, ribbon.lb, row)
+            shapes = edge and WEDGE[edge].close
+        end
+        for col, shape in ipairs(shapes or {}) do
+            cells[row][col] = { kind = ribbon.kind, shape = shape }
+        end
+    end
+end
+
+local function block_cells(cells, ribbon, cols, rows)
+    for col = 1, cols do
+        local t = curve((col - 1) / math.max(1, cols - 1))
+        -- Empty endpoints meet the underlined row above the boundary.
+        local lt = ribbon.lt == ribbon.lb and ribbon.lt - 0.5 or ribbon.lt
+        local rt = ribbon.rt == ribbon.rb and ribbon.rt - 0.5 or ribbon.rt
+        local top = lt + (rt - lt) * t
+        local bottom = ribbon.lb + (ribbon.rb - ribbon.lb) * t
+        local first = math.floor(top * 2)
+        local last = math.max(first, math.ceil(bottom * 2) - 1)
+        for half = math.max(0, first), math.min(rows * 2 - 1, last) do
+            local row = math.floor(half / 2) + 1
+            local cell = cells[row][col]
+            local shape = half % 2 == 0 and "▀" or "▄"
+            if cell and cell.kind == ribbon.kind and cell.shape ~= shape then
+                shape = "█"
+            end
+            cells[row][col] = { kind = ribbon.kind, shape = shape }
+        end
+    end
+end
+
+local function glyphs(ribbons, cols, rows, wedges)
     local cells = {}
     for row = 1, rows do
         cells[row] = {}
     end
-    for col = 1, cols do
-        local t = curve((col - 1) / math.max(1, cols - 1))
-        for _, ribbon in ipairs(ribbons) do
-            -- Empty endpoints meet the underlined row above the boundary.
-            local lt = ribbon.lt == ribbon.lb and ribbon.lt - 0.5 or ribbon.lt
-            local rt = ribbon.rt == ribbon.rb and ribbon.rt - 0.5 or ribbon.rt
-            local top = lt + (rt - lt) * t
-            local bottom = ribbon.lb + (ribbon.rb - ribbon.lb) * t
-            local first = math.floor(top * 2)
-            local last = math.max(first, math.ceil(bottom * 2) - 1)
-            for half = math.max(0, first), math.min(rows * 2 - 1, last) do
-                local row = math.floor(half / 2) + 1
-                local cell = cells[row][col]
-                local shape = half % 2 == 0 and "▀" or "▄"
-                if cell and cell.kind == ribbon.kind and cell.shape ~= shape then
-                    shape = "█"
-                end
-                cells[row][col] = { kind = ribbon.kind, shape = shape }
-            end
+    wedges = wedges and cols == #FULL
+    for _, ribbon in ipairs(ribbons) do
+        if wedges and wedgeable(ribbon) then
+            wedge_cells(cells, ribbon, rows)
+        else
+            block_cells(cells, ribbon, cols, rows)
         end
     end
     local lines, marks = {}, {}
@@ -204,13 +282,14 @@ local function viewport_offset(info, gutter, pads)
     return top - (info.winrow + info.winbar - gutter.winrow)
 end
 
-local function numbers(info, buf, offset, rows, width, ribbons, side, pads)
-    local cells, highlights = {}, {}
+local function numbers(info, buf, offset, rows, width, ribbons, side, pads, thin)
+    local cells, highlights, points = {}, {}, {}
     local count = api.nvim_buf_line_count(buf)
     for _, ribbon in ipairs(ribbons) do
         local top, bottom = ribbon[side .. "t"], ribbon[side .. "b"]
         if top == bottom and top >= 1 and top <= rows then
             highlights[top] = "VcsRibbonPoint" .. ribbon.kind
+            points[top] = ribbon.kind
         end
         for row = math.max(1, top + 1), math.min(rows, bottom) do
             highlights[row] = "VcsRibbonNumber" .. ribbon.kind
@@ -226,6 +305,11 @@ local function numbers(info, buf, offset, rows, width, ribbons, side, pads)
         label = #label < width and label or ""
         local padding = string.rep(" ", math.max(0, width - #label - 1))
         cells[row] = width == 0 and "" or (side == "l" and padding .. label .. " " or " " .. label .. padding)
+        if thin and fill > 0 and points[row] then
+            -- Filler rows carry the thin line as a glyph that lines up with the wedge tip.
+            cells[row] = string.rep("▁", width)
+            highlights[row] = "VcsRibbon" .. points[row]
+        end
     end
     return cells, highlights
 end
@@ -240,8 +324,9 @@ function M.paint(pair)
     local lpads = pair.alignment and pair.alignment[pair.left]
     local rpads = pair.alignment and pair.alignment[pair.right]
     local l, r = viewport_offset(left, gutter, lpads), viewport_offset(right, gutter, rpads)
-    local images = graphics.enabled()
-    local viewport = { l, r, rows, cols, gutter.winrow, gutter.wincol, images and true or false }
+    local mode = connector_mode()
+    local images = mode == "images"
+    local viewport = { l, r, rows, cols, gutter.winrow, gutter.wincol, mode }
     if vim.deep_equal(pair.viewport, viewport) then
         return
     end
@@ -286,11 +371,11 @@ function M.paint(pair)
     end
     if not hl then
         graphics.destroy(pair.image)
-        lines, marks = glyphs(ribbons, core, rows)
+        lines, marks = glyphs(ribbons, core, rows, mode == "wedges")
     end
 
-    local left_numbers, left_hl = numbers(left, left.bufnr, l, rows, margin, ribbons, "l", lpads)
-    local right_numbers, right_hl = numbers(right, right.bufnr, r, rows, margin, ribbons, "r", rpads)
+    local left_numbers, left_hl = numbers(left, left.bufnr, l, rows, margin, ribbons, "l", lpads, mode == "wedges")
+    local right_numbers, right_hl = numbers(right, right.bufnr, r, rows, margin, ribbons, "r", rpads, mode == "wedges")
     local canvas = {}
     for row, line in ipairs(lines) do
         canvas[row] = left_numbers[row] .. line .. right_numbers[row]

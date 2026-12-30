@@ -9,6 +9,7 @@ local pack = require("pack")
 
 local dependencies = {
     { "dstein64/vim-startuptime" },
+    { "MagicDuck/grug-far.nvim" },
     { "meanderingprogrammer/render-markdown.nvim" },
     { "obsidian-nvim/obsidian.nvim", require("plugins.markdown") },
     { "folke/twilight.nvim" },

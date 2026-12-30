@@ -49,6 +49,10 @@
       "rev": "af9d944f1975414b5642cc189fb80af65f04d547",
       "src": "https://github.com/lewis6991/gitsigns.nvim"
     },
+    "grug-far.nvim": {
+      "rev": "2ae674a4e8decb5f5eee099d573fa551e8761f6b",
+      "src": "https://github.com/MagicDuck/grug-far.nvim"
+    },
     "gruvbox-material": {
       "rev": "831b471aa32642bbe0ee746bb972759176ef9383",
       "src": "https://github.com/sainnhe/gruvbox-material"

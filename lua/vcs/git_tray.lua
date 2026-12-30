@@ -152,9 +152,7 @@ end
 
 local function header(view, status, counts)
     local left = {
-        { "", "CodeLensSeparator" },
-        { " " .. vim.fn.strtrans(status.branch_name or status.head or "HEAD"), "CodeLensContentIcon" },
-        { "", "CodeLensSeparator" },
+        { " " .. vim.fn.strtrans(status.branch_name or status.head or "HEAD"), "GitTrayAccent" },
         { "  " },
     }
     if view.branch then

@@ -31,14 +31,21 @@ function M.build(pair)
     end
 end
 
-function M.pad(buf, ns, pads)
+-- thin draws the empty end as a ▁ run that meets the connector's wedge tip.
+function M.pad(buf, ns, pads, thin)
     local count = api.nvim_buf_line_count(buf)
     for _, pad in ipairs(pads) do
         local above = pad.boundary < count
         local row = above and pad.boundary or count - 1
         local lines = {}
         for i = 1, pad.size do
-            lines[i] = i == pad.tip and { { "", "VcsRibbonOrigin" .. pad.kind } } or { { " " } }
+            if i ~= pad.tip then
+                lines[i] = { { " " } }
+            elseif thin then
+                lines[i] = { { string.rep("▁", 512), "VcsRibbon" .. pad.kind } }
+            else
+                lines[i] = { { "", "VcsRibbonOrigin" .. pad.kind } }
+            end
         end
         api.nvim_buf_set_extmark(buf, ns, row, 0, {
             virt_lines = lines,
