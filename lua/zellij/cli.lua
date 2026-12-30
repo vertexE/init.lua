@@ -53,8 +53,11 @@ function M.close_tab(tab_id, callback)
     M.action({ "close-tab-by-id", tostring(tab_id) }, callback)
 end
 
-function M.focus_tab(tab_id, callback)
-    M.action({ "go-to-tab-by-id", tostring(tab_id) }, callback)
+--- By position, not id: Zellij 0.46's `go-to-tab-by-id` also pushes the destination onto the tab
+--- history, which makes the next ToggleTab a no-op.
+--- @param tab zellij.Tab
+function M.focus_tab(tab, callback)
+    M.action({ "go-to-tab", tostring(tab.position + 1) }, callback) -- the CLI counts from 1
 end
 
 --- Pane ids the session's clients are focused on, as a set.
@@ -92,7 +95,7 @@ function M.focus_pane(tab, pane, callback)
             M.action({ "focus-next-pane" }, step)
         end)
     end
-    M.focus_tab(tab.id, function(_, err)
+    M.focus_tab(tab, function(_, err)
         local floats = vim.iter(tab.panes):any(function(entry) return entry.floating end)
         if err or not floats then
             return step(nil, err)

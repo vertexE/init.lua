@@ -51,6 +51,23 @@ If you want to use dap, you will need debugger tools, such as
 - [debugpy for python](https://github.com/microsoft/debugpy)
 - [delve for golang](https://github.com/go-delve/delve)
 
+#### Presentations
+
+custom markdown based presentations. To support mermaid diagrams, you need to install the mermaid cli
+
+```bash
+npm install -g @mermaid-js/mermaid-cli
+
+```
+
+`:Present` starts from the slide under the cursor. `<C-n>`/`<C-p>` move between slides and `q` quits.
+
+- `---` on its own line separates slides
+- `%%` at the start of a line is a comment, hidden while presenting
+- a heading at the top of a slide becomes its header
+
+Images and diagrams don't render inside Zellij, so present from Ghostty directly.
+
 ### Plugins
 
 Editing and UI

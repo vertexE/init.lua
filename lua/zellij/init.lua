@@ -64,8 +64,8 @@ local function focus(value)
     local pane = tab and find(tab.panes, value.pane)
     if pane then
         cli.focus_pane(tab, pane, warn_on_error)
-    elseif value then
-        cli.focus_tab(value.tab, warn_on_error)
+    elseif tab then
+        cli.focus_tab(tab, warn_on_error)
     end
 end
 

@@ -23,6 +23,10 @@ vim.api.nvim_create_user_command("GitStatus", function(opts)
     require("vcs.git_tray").status_tray(opts.args ~= "" and opts.args or nil)
 end, { nargs = "?", desc = "Open Git status or list changes between HEAD and a branch" })
 
+vim.api.nvim_create_user_command("Present", function()
+    require("present").start()
+end, { desc = "Present the current markdown buffer as slides" })
+
 vim.api.nvim_create_user_command("Todo", function()
     require("ui.todo").open()
 end, {})
