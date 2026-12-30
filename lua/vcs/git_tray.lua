@@ -913,14 +913,17 @@ M.status_tray = function(branch)
             end
         end
     end
-    -- The diff opens in its own tab; leave the tray focused in this one for the way back.
+    -- Files and diffs open in their own tab; leave the tray focused in this one for the way back.
     local function remember_tray_focus()
         if active(view) and tab ~= api.nvim_get_current_tabpage() then
             api.nvim_tabpage_set_win(tab, frame.win())
         end
     end
-    local function edit(path, line)
+    local function edit(path, line, new_tab)
         focus_editor()
+        if new_tab then
+            vim.cmd("tab split")
+        end
         if api.nvim_buf_get_name(0) ~= path then
             vim.cmd.edit({ args = { path }, magic = { file = false, bar = false }, mods = { hide = true } })
         end
@@ -958,8 +961,10 @@ M.status_tray = function(branch)
             return
         end
         if not diff or selected:sub(-1) == "/" then
-            frame.close()
-            edit(path, line)
+            frame.hold(function()
+                edit(path, line, true)
+                remember_tray_focus()
+            end)
             return
         end
         frame.hold(function()
@@ -974,13 +979,13 @@ M.status_tray = function(branch)
     end
 
     local all = vim.list_extend(vim.list_slice(lists), { "hunks" })
-    frame.map(all, "n", "<CR>", function() open_selected(current_file(), true) end, "Open Ribbon Diff")
-    frame.map(lists, "n", ",e", function() open_selected(current_file(), false) end, "Edit file")
-    frame.map({ "hunks" }, "n", ",e", function()
+    frame.map(all, "n", ",d", function() open_selected(current_file(), true) end, "Open Ribbon Diff")
+    frame.map(lists, "n", "<CR>", function() open_selected(current_file(), false) end, "Edit file in new tab")
+    frame.map({ "hunks" }, "n", "<CR>", function()
         local item = frame.current("hunks")
         local line = item and not branch and not item.hunk.staged and item.hunk.line or nil
         open_selected(current_file(), false, line)
-    end, "Edit file at hunk")
+    end, "Edit file at hunk in new tab")
     frame.map(nil, "n", ",r", function() refresh(view) end, "Refresh Git status")
     if not branch then
         for _, name in ipairs(lists) do

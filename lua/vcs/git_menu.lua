@@ -3,22 +3,6 @@ local floats = require("ui.floats")
 local M = {}
 local syncing = {}
 
-local function git_log()
-    local mini_git = require("mini.git")
-    local source = vim.api.nvim_get_current_buf()
-    local repo = mini_git.get_buf_data(source)
-    vim.cmd("Git log --pretty=oneline")
-
-    local buf = vim.api.nvim_get_current_buf()
-    if buf == source or vim.bo[buf].filetype ~= "git" then
-        return
-    end
-    if repo and repo.root and repo.root ~= vim.fn.getcwd() then
-        vim.cmd.lcd(vim.fn.fnameescape(repo.root))
-    end
-    vim.keymap.set("n", "<CR>", mini_git.show_at_cursor, { buffer = buf, desc = "Show commit at cursor" })
-end
-
 local function file_history()
     if vim.fn.filereadable(vim.api.nvim_buf_get_name(0)) ~= 1 then
         vim.notify("File history needs a saved file", vim.log.levels.WARN)
@@ -55,6 +39,13 @@ local function git_root()
         vim.notify("No Git repository found", vim.log.levels.WARN)
     end
     return cwd
+end
+
+local function git_log()
+    local root = git_root()
+    if root then
+        require("vcs.git_log").open(root)
+    end
 end
 
 local function run_hook(label, cmd)
